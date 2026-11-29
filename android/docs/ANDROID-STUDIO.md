@@ -5,7 +5,7 @@ Die Lernoberfläche läuft unter https://nocapvocab.pixer.chatgpt.site und wird 
 
 - Paketkennung: `de.pix.nocapvocab` (vor dem ersten Play-Upload endgültig festlegen)
 - Version: 1.0.0 / VersionCode 1
-- Android 6.0+; compile/target SDK 36
+- Android 7.0+; compile/target SDK 36
 - Android Gradle Plugin 8.13.2, Gradle 8.13, JDK 17 oder 21
 - Android Browser Helper 2.8.0
 - Gleiche Serverdaten und ChatGPT-Anmeldung wie auf der Website
@@ -64,7 +64,7 @@ Das Projekt ist vorbereitet, aber noch nicht öffentlich im Play Store veröffen
 
 ## Prüfstand am 29.11.2026
 
-Webtests und Paket-/Asset-Link-Prüfungen werden im Website-Projekt ausgeführt. Ein APK/AAB-Kompilierungsversuch scheiterte hier beim Gradle-Download (`Network is unreachable` im Java-Prozess); ein Android SDK ist in der Arbeitsumgebung nicht vorhanden. Deshalb enthält diese Übergabe **Quellcode, keinen vorgetäuschten fertigen APK/AAB-Build**. Gradle Wrapper samt Distributions-Prüfsumme ist enthalten. Keine Prüfung auf einem physischen Android-Gerät erfolgt.
+Webtests und Paket-/Asset-Link-Prüfungen laufen im gemeinsamen Repository. GitHub Actions kompiliert die APK mit Android SDK 36; herunterladbare Ergebnisse und der tatsächliche Status stehen im jeweiligen Actions-Lauf. Signierte Releases benötigen die beschriebenen Secrets. Gradle Wrapper samt Distributions-Prüfsumme ist enthalten. Keine Prüfung auf einem physischen Android-Gerät erfolgt.
 
 ## Offizielle Referenzen
 

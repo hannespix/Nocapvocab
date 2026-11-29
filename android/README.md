@@ -10,7 +10,7 @@ Das Projekt enthält eine Trusted Web Activity mit Googles Android Browser Helpe
 | Pull Request | Tests, Android Lint und Test-APK; keine Signierung/Veröffentlichung |
 | Push auf `main` | Tests + Test-APK; mit eingerichteten Signierschlüsseln zusätzlich Release-APK und AAB |
 | Push auf `main` bei `PLAY_PUBLISH_ENABLED=true` | Signiertes AAB zusätzlich automatisch in Google Play **Internal testing** |
-| Manuell: Actions → Android APK and Google Play | Derselbe Ablauf; „Build only“ überspringt Play |
+| Manuell: Actions → Web PWA and Android | Derselbe Ablauf; „Build only“ überspringt Play |
 
 Fertige APKs findest du im jeweiligen Actions-Lauf unter **Artifacts**. Die heruntergeladene ZIP enthält die APK. Ein Test-Build ist kein Produktionsrelease. Debug-Schlüssel können sich zwischen Cloud-Builds unterscheiden; für dauerhafte Updates die stabil signierte Release-APK bzw. Google Play nutzen. Android kann bei wechselndem Debug-Schlüssel eine Deinstallation verlangen; vorher lokale Lernstände sichern.
 
@@ -19,7 +19,7 @@ Fertige APKs findest du im jeweiligen Actions-Lauf unter **Artifacts**. Die heru
 Workflow und Android-Projekt vorbereitet. Google Play wird erst aktiv, wenn eigene Signierdaten, API-Zugang und Play-App eingerichtet sind. Ein grüner APK-Build allein bedeutet **nicht**, dass Google Play aktualisiert wurde: Der Schritt „Publish to Google Play internal testing“ und die Zusammenfassung zeigen den tatsächlichen Upload.
 
 - Paketkennung: `de.pix.nocapvocab`
-- Android 6.0+ / Ziel-API 36
+- Android 7.0+ / Ziel-API 36
 - Gradle 8.13, AGP 8.13.2, Java 17
 - Hauptzweig: `main`
 - Fortlaufender VersionCode inkl. Wiederholungsversuch
