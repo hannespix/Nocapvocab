@@ -87,6 +87,22 @@ test('unclear PDF text and illustrated pages remain in the analysis path', async
   assert.equal(original.getPage(0).getWidth(),610);
 });
 
+test('PDF imports retain spaced phrases and the three forms of an irregular verb', async () => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const page = doc.addPage([600,800]);
+  const draw = (text,x,y) => page.drawText(text,{font,size:11,x,y});
+  for (const [i,header] of ['Base form','Simple past','Past participle','Deutsch'].entries()) draw(header,45+i*135,740);
+  draw('go',45,716);
+  draw('went',180,716);
+  draw('gone',315,716);
+  draw('zu Fuß ',450,716);
+  draw('gehen',450+font.widthOfTextAtSize('zu Fuß ',11),716);
+  const parts = await pdfImportParts(new Blob([await doc.save()]),{pdfjs,language:'en',
+    loadPdfLib:() => assert.fail('A labelled verb table should not need PDF vision.')});
+  assert.deepEqual(parts.flatMap(({pairs}) => pairs),[['go – went – gone','zu Fuß gehen']]);
+});
+
 test('handwriting corrections require an uncertain row and one matching counterpart', () => {
   const words = [
     {en:'journey',de:'Reise',language:'en'},

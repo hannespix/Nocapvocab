@@ -69,8 +69,8 @@ export function handwritingSuggestions(pairs, words, language) {
     const sameMeaning = byDe.get(de) || [];
     if (sameMeaning.some(word => normalize(word.en) === en)) return pair;
     const candidates = new Map();
-    for (const [words,side,before] of [[sameMeaning,'en',en],[byEn.get(en) || [],'de',de]]) {
-      for (const word of words) {
+    for (const [matches,side,before] of [[sameMeaning,'en',en],[byEn.get(en) || [],'de',de]]) {
+      for (const word of matches) {
         if (nearHandwriting(before,normalize(word[side]))) candidates.set(pairKey(word.en,word.de),{word,side});
       }
     }

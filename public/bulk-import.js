@@ -50,11 +50,13 @@ function pdfRows(items) {
     const cells = [];
     for (const {str,width,transform:[,,,,x]} of items.sort((a,b) => a.transform[4] - b.transform[4])) {
       const cell = cells.at(-1);
-      if (!cell || x - cell.end >= 14) cells.push({x,end:x+width,text:str.trim()});
+      const trailingSpace = /\s$/u.test(str);
+      if (!cell || x - cell.end >= 14) cells.push({x,end:x+width,text:str.trim(),trailingSpace});
       else {
-        const spacer = /\s$/.test(cell.text) || /^\s/.test(str) || x - cell.end > 1 ? ' ' : '';
+        const spacer = cell.trailingSpace || /^\s/u.test(str) || x - cell.end > 1 ? ' ' : '';
         cell.text += spacer + str.trim();
         cell.end = Math.max(cell.end,x+width);
+        cell.trailingSpace = trailingSpace;
       }
     }
     return {y,cells};
