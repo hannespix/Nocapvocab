@@ -1,0 +1,142 @@
+name: Web PWA and Android
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_only:
+        description: Build only, skip Google Play upload
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Validate release logic
+        run: python -m unittest discover -s tests -v
+      - name: Prepare Android SDK
+        run: |
+          test -n "$ANDROID_HOME"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          chmod +x gradlew
+      - name: Set increasing version
+        run: python scripts/ci_prepare.py version
+      - name: Prepare release signing on main
+        id: signing
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          NCV_KEYSTORE_BASE64: ${{ secrets.NCV_KEYSTORE_BASE64 }}
+          NCV_STORE_PASSWORD: ${{ secrets.NCV_STORE_PASSWORD }}
+          NCV_KEY_ALIAS: ${{ secrets.NCV_KEY_ALIAS }}
+          NCV_KEY_PASSWORD: ${{ secrets.NCV_KEY_PASSWORD }}
+        run: python scripts/ci_prepare.py signing
+      - name: Build and check test APK
+        run: ./gradlew --no-daemon --console=plain lintDebug testDebugUnitTest assembleDebug
+      - name: Save installable test APK
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: NoCapVocab-test-apk-${{ github.run_number }}-${{ github.run_attempt }}
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Build signed APK and Play App Bundle
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          NCV_STORE_PASSWORD: ${{ secrets.NCV_STORE_PASSWORD }}
+          NCV_KEY_ALIAS: ${{ secrets.NCV_KEY_ALIAS }}
+          NCV_KEY_PASSWORD: ${{ secrets.NCV_KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon --console=plain lintRelease assembleRelease bundleRelease
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+      - name: Save signed release files
+        if: steps.signing.outputs.ready == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: NoCapVocab-release-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish to Google Play internal testing
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PLAY_PUBLISH_ENABLED == 'true' && !inputs.build_only
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          SIGNING_READY: ${{ steps.signing.outputs.ready }}
+          GH_TOKEN: ${{ github.token }}
+          PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+        run: |
+          test "$SIGNING_READY" = true || { echo 'Release signing is not configured; refusing Play upload.'; exit 1; }
+          python -m pip install -r scripts/requirements-play.txt
+          python scripts/publish_play.py app/build/outputs/bundle/release/app-release.aab
+      - name: Explain pending Play setup
+        if: github.ref == 'refs/heads/main' && vars.PLAY_PUBLISH_ENABLED != 'true'
+        run: |
+          echo '### APK build ready; Play publishing is not enabled' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Download the test APK from Artifacts. Complete android/docs/PLAY-SETUP.md, then set PLAY_PUBLISH_ENABLED=true.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove temporary signing material
+        if: always()
+        run: python scripts/ci_prepare.py cleanup
+      - name: Save failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: android-reports-${{ github.run_number }}-${{ github.run_attempt }}
+          path: android/app/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  web:
+    name: Web PWA tests and deployment package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify PWA and backend
+        run: |
+          node --version
+          npm test
+      - name: Build web application
+        run: |
+          python3 scripts/package-android.py
+          npm run build
+          node scripts/release-provenance.mjs
+          tar -czf nocapvocab-web.tar.gz .openai/hosting.json dist/server/index.js release-provenance.json
+      - name: Save Sites deployment package
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: NoCapVocab-web-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            nocapvocab-web.tar.gz
+            release-provenance.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Report web publication status
+        run: |
+          echo '### Website/PWA build ready' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Live: https://nocapvocab.pixer.chatgpt.site' >> "$GITHUB_STEP_SUMMARY"
+          echo 'This run builds and tests the web package. It does not deploy to ChatGPT Sites: no supported external deployment credential is configured. Publish this exact commit through Sites.' >> "$GITHUB_STEP_SUMMARY"

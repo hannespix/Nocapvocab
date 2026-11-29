@@ -1,0 +1,6 @@
+const CACHE='vocaboo-sites-v14-nocapvocab';
+const ASSETS=['/', '/index.html', '/manifest.webmanifest?v=14', '/icon.svg?v=14', '/owl.png', '/app-icon-512.png', '/arcade-owl.svg', '/app.js', '/navigation.js', '/journey.js', '/journey-crew.webp', '/journey-world.webp', '/education.js', '/photo-import.js', '/learning-core.js', '/wisdom.js', '/rewards.js', '/reward-copy.js', '/test-sharing-core.js', '/test-sharing.js', '/account-store.js', '/style.css', '/figtree-400.ttf', '/figtree-600.ttf', '/figtree-700.ttf', '/bricolagegrotesque-400.ttf', '/bricolagegrotesque-600.ttf', '/bricolagegrotesque-700.ttf'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('vocaboo-sites-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||!ASSETS.includes(u.pathname+u.search))return;
+e.respondWith(fetch(e.request).then(r=>{if(r.ok){const copy=r.clone();e.waitUntil(caches.open(CACHE).then(c=>c.put(e.request,copy)))}return r}).catch(async()=>await caches.match(e.request)||new Response('Offline',{status:503})));});

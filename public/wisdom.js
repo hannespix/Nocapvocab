@@ -1,0 +1,22 @@
+export const wisdom={
+'apple':['noun','An apple is a fruit. Plural: apples.','I eat an apple every day.'],
+'beautiful':['adjective','Beautiful describes something lovely. The noun is beauty.','What a beautiful garden!'],
+'discover':['verb','discover – discovered – discovered. The noun is discovery.','We discover something new every day.'],
+'exciting':['adjective','Exciting comes from the verb excite. Excited describes how a person feels.','The adventure is exciting!'],
+'neighbour':['noun','A neighbour lives near you. Plural: neighbours.','My neighbour has a friendly dog.'],
+'dangerous':['adjective','Dangerous comes from the noun danger.','Be careful! That road is dangerous.'],
+'journey':['noun','A journey is a trip from one place to another. Plural: journeys.','Our journey starts tomorrow.'],
+'borrow':['verb','borrow – borrowed – borrowed. Borrow means to take something for a while and give it back.','Can I borrow your pencil?'],
+'environment':['noun','Environment means the world around us. Related adjective: environmental.','We should protect the environment.'],
+'explain':['verb','explain – explained – explained. The noun is explanation.','Can you explain the rule?'],
+'surprised':['adjective','Surprised describes a feeling. Surprising describes what causes it.','I was surprised by the news.'],
+'usually':['adverb','Usually means most of the time. It comes from usual.','I usually walk to school.'],
+'although':['conjunction','Although introduces a contrast, similar to even though.','Although it rained, we played outside.'],
+'decide':['verb','decide – decided – decided. The noun is decision.','We need to decide what to do.'],
+'important':['adjective','Important describes something that matters. The noun is importance.','This is an important question.'],
+'adventure':['noun','An adventure is an exciting experience. Related adjective: adventurous.','We had an amazing adventure.'],
+'improve':['verb','improve – improved – improved. The noun is improvement.','Practice helps you improve.'],
+'different':['adjective','Different means not the same. The noun is difference.','These two books are different.'],
+'remember':['verb','remember – remembered – remembered. The opposite is forget.','Remember to bring your book.'],
+'practise':['verb','practise – practised – practised (British English). The noun is practice.','I practise English every day.']
+};

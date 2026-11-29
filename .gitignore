@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env*
+.dev.vars
+**/.gradle/
+**/build/
+**/__pycache__/
+*.pyc
+*.jks
+*.keystore
+*.p12
+*service-account*.json
+**/local.properties
+public/downloads/
+nocapvocab-web.tar.gz
+release-provenance.json

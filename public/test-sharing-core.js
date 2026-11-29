@@ -1,0 +1,32 @@
+import {newWord,normalize} from './learning-core.js';
+export function snapshotTest(db,testId){
+ const test=db.tests.find(t=>t.id===testId);if(!test)throw Error('Test nicht gefunden.');
+ const items=test.wordIds.map(id=>db.words.find(w=>w.id===id)).filter(Boolean).map(w=>({id:w.id,en:w.en,de:w.de,topic:w.topic||'',aliases:w.aliases}));
+ return {testId:test.id,title:test.name,date:test.date,language:test.language||'en',items};
+}
+export function importSharedTest(db,share){
+ const existing=db.tests.find(t=>t.sourceShareId===share.id);if(existing)return existing;
+ if(db.tests.length>=100||db.words.length+share.items.length>10000)throw Error('Deine Sammlung ist voll. Bitte erst Platz schaffen.');
+ // Each copy owns its words: editing a friend's test cannot change other tests.
+ const words=share.items.map(item=>({...newWord(item.en,item.de,share.title,share.language),topic:item.topic||'',aliases:structuredClone(item.aliases||{en:[],de:[]})}));
+ const test={id:crypto.randomUUID(),language:share.language,name:share.title,date:share.date||'',wordIds:words.map(w=>w.id),sourceShareId:share.id};
+ db.words.push(...words);db.tests.push(test);return test;
+}
+export function applyTestSuggestion(db,share,suggestion){
+ const test=db.tests.find(t=>t.id===share.testId);if(!test||test.language!==share.language)throw Error('Der ursprüngliche Test ist nicht mehr vorhanden.');
+ if(db.session)throw Error('Bitte zuerst die laufende Lernrunde abschließen.');
+ const payload=suggestion.payload;
+ if(payload.kind==='message')return;
+ if(payload.kind==='add'){
+  const duplicate=test.wordIds.map(id=>db.words.find(w=>w.id===id)).find(w=>w&&normalize(w.en)===normalize(payload.en)&&normalize(w.de)===normalize(payload.de));
+  if(duplicate)return;
+  if(db.words.length>=10000)throw Error('Deine Sammlung ist voll.');
+  const word=newWord(payload.en,payload.de,test.name,test.language);db.words.push(word);test.wordIds.push(word.id);return;
+ }
+ const original=share.items.find(w=>w.id===payload.itemId),word=db.words.find(w=>w.id===payload.itemId);
+ if(!original||!word||!test.wordIds.includes(word.id))throw Error('Das betroffene Wort wurde inzwischen entfernt.');
+ if(word.en!==original.en||word.de!==original.de)throw Error('Dieses Wort wurde inzwischen geändert. Bitte den Vorschlag manuell prüfen.');
+ // Keep corrections scoped to this test if another test shares the word.
+ let target=word;if(db.tests.some(t=>t.id!==test.id&&t.wordIds.includes(word.id))){target={...structuredClone(word),id:crypto.randomUUID()};db.words.push(target);test.wordIds=test.wordIds.map(id=>id===word.id?target.id:id);}
+ Object.assign(target,{en:payload.en,de:payload.de,education:null,aliases:{en:[],de:[]},level:0,due:0});
+}

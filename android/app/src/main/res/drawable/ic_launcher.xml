@@ -1,0 +1,4 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="rectangle"><solid android:color="#101022" /><corners android:radius="24dp" /></shape></item>
+    <item android:top="8dp" android:bottom="8dp" android:left="8dp" android:right="8dp" android:drawable="@drawable/brand_owl" />
+</layer-list>

@@ -1,0 +1,38 @@
+plugins { id 'com.android.application' }
+
+// Release credentials are supplied locally or through CI; never commit a keystore.
+def signingValues = ['NCV_KEYSTORE', 'NCV_STORE_PASSWORD', 'NCV_KEY_ALIAS', 'NCV_KEY_PASSWORD']
+def hasReleaseKey = signingValues.every { System.getenv(it) }
+android {
+    namespace 'de.pix.nocapvocab'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'de.pix.nocapvocab'
+        minSdk 23
+        targetSdk 36
+        versionCode Integer.parseInt(System.getenv('NCV_VERSION_CODE') ?: '1')
+        versionName System.getenv('NCV_VERSION_NAME') ?: '1.0.0'
+    }
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(System.getenv('NCV_KEYSTORE'))
+                storePassword System.getenv('NCV_STORE_PASSWORD')
+                keyAlias System.getenv('NCV_KEY_ALIAS')
+                keyPassword System.getenv('NCV_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (hasReleaseKey) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }

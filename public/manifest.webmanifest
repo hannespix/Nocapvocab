@@ -1,0 +1,30 @@
+{
+  "name": "NoCapVocab",
+  "short_name": "NoCapVocab",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101022",
+  "theme_color": "#101022",
+  "icons": [
+    {
+      "src": "app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg?v=14",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "id": "/",
+  "scope": "/",
+  "description": "Englisch und Französisch lernen. Deine Wörter. Dein Tempo.",
+  "lang": "de",
+  "categories": [
+    "education",
+    "games"
+  ]
+}

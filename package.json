@@ -1,0 +1,12 @@
+{
+  "name": "nocapvocab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "dev": "node scripts/dev.mjs",
+    "qa:preview": "node scripts/qa-preview.mjs",
+    "android:links": "node scripts/android-assetlinks.mjs"
+  }
+}
