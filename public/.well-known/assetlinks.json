@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "de.pix.nocapvocab",
+      "sha256_cert_fingerprints": [
+        "B7:6B:0A:65:0D:66:C0:F1:36:14:2D:DB:1A:DD:CF:4F:91:43:3A:F4:09:AC:57:A9:FE:07:1B:A0:44:AE:42:6F"
+      ]
+    }
+  }
+]
