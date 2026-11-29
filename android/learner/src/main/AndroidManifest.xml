@@ -7,7 +7,7 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
     <application android:label="@string/learner_app_name" android:icon="@drawable/ic_launcher"
-        android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false"
         android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.camera" android:exported="false"
@@ -29,8 +29,9 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="nocapvocab-lernen" android:host="open"
-                    android:pathPrefix="/test/" />
+                <data android:scheme="nocapvocab-lernen" />
+                <data android:host="open" />
+                <data android:pathPrefix="/test/" />
                 <data android:pathPrefix="/challenge/" />
             </intent-filter>
         </activity>

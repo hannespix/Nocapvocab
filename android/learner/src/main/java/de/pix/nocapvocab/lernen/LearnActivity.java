@@ -270,6 +270,21 @@ public final class LearnActivity extends Activity {
         runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
     }
 
+    private void openInBrowser(Uri uri) {
+        Intent browser = new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
+        browser.setSelector(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER));
+        try {
+            startActivity(browser);
+        } catch (ActivityNotFoundException exception) {
+            browser.setSelector(null);
+            try {
+                startActivity(browser);
+            } catch (ActivityNotFoundException unavailable) {
+                notifyUser(R.string.learner_browser_unavailable);
+            }
+        }
+    }
+
     private final class PickerClient extends WebChromeClient {
         @Override
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
@@ -385,6 +400,13 @@ public final class LearnActivity extends Activity {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri url = request.getUrl();
+            String host = url.getHost();
+            if (request.isForMainFrame() && request.hasGesture() && "https".equals(url.getScheme())
+                    && url.getPort() == -1 && url.getUserInfo() == null
+                    && ("en.wiktionary.org".equals(host) || "en.wikipedia.org".equals(host) || "fr.wikipedia.org".equals(host))) {
+                openInBrowser(url);
+                return true;
+            }
             return !isLocal(url) || !(String.valueOf(url.getPath()).equals("/index.html")
                     || String.valueOf(url.getPath()).equals("/"));
         }
