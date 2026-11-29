@@ -2,7 +2,9 @@
     <string name="learner_app_name">NoCapVocab Lernen</string>
     <string name="learner_webview_unavailable">NoCapVocab benötigt Android System WebView. Bitte lass die Systemkomponente von einem Elternteil prüfen.</string>
     <string name="learner_browser_unavailable">Für die Anmeldung benötigst du einen Browser.</string>
-    <string name="learner_picker_unavailable">Android konnte die Kamera oder Dateiauswahl nicht öffnen.</string>
+    <string name="learner_picker_unavailable">Android konnte die Dateiauswahl nicht öffnen.</string>
+    <string name="learner_camera_unavailable">Android konnte die Kamera nicht öffnen. Du kannst stattdessen ein Bild auswählen.</string>
+    <string name="learner_permissions_unavailable">Öffne NoCapVocab Lernen unter Apps in den Android-Einstellungen.</string>
     <string name="learner_backup_saved">Deine Sicherung wurde gespeichert.</string>
     <string name="learner_backup_failed">Die Sicherung konnte nicht gespeichert werden.</string>
 </resources>

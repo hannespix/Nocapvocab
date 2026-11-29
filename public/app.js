@@ -100,7 +100,45 @@ function renderQuestion(){renderLanguage();stopSpeech();const c=current();if(!c)
  }
  const choices=item.choices;const grid=el('div',undefined,'choice-grid');choices.forEach(value=>{const b=el('button',value,'choice');b.type='button';b.disabled=!!result;b.onclick=()=>check(value);if(result&&judgeAnswer(value,expected,answerLang,aliases).correct)b.classList.add('correct');if(result&&!result.correct&&value===result.answer)b.classList.add('wrong');grid.append(b);});$('answers').append(grid);
  }else{const form=el('form',undefined,'answer-form'),label=el('label',s.mode==='speak'?'Erkannter Text – bei Bedarf korrigieren':'Deine Antwort');label.htmlFor='answerinput';const input=el('input');input.id='answerinput';input.autocomplete='off';input.spellcheck=false;input.autocapitalize='off';input.lang=locale(answerLang);input.value=result?.answer||'';input.disabled=!!result;
- if(s.mode==='speak'){const tools=el('div',undefined,'speech-tools'),mic=el('button','Antwort sprechen','secondary'),hint=el('p','Danach den Text prüfen und bestätigen.');mic.type='button';mic.disabled=!!result;const Recognition=androidApp?.listen?AndroidRecognition:(window.SpeechRecognition||window.webkitSpeechRecognition);if(!Recognition){mic.disabled=true;hint.textContent='Dieser Browser unterstützt kein Diktieren. Du kannst die Antwort hier eingeben oder das Tastaturmikrofon nutzen.';}mic.onclick=()=>{stopSpeech();const rec=new Recognition();recognition=rec;rec.lang=locale(answerLang);rec.maxAlternatives=3;rec.interimResults=false;mic.disabled=true;hint.textContent='Ich höre zu …';rec.onresult=e=>{input.value=e.results[0][0].transcript;hint.textContent='Bitte prüfen. Erst „Antwort prüfen“ wertet deine Antwort.';input.focus();};rec.onerror=e=>{hint.textContent=e.error==='not-allowed'?'Bitte Mikrofon erlauben oder die Antwort eingeben.':e.error==='unavailable'?'Diktieren ist für diese Sprache gerade nicht verfügbar. Du kannst die Antwort tippen.':'Nicht verstanden. Versuche es noch einmal oder korrigiere den Text.';};rec.onend=()=>{mic.disabled=false;recognition=null;};try{rec.start();}catch{mic.disabled=false;hint.textContent='Das Mikrofon konnte nicht gestartet werden. Bitte erneut versuchen.';}};tools.append(mic,hint);form.append(tools);}
+ if(s.mode==='speak'){
+  const tools=el('div',undefined,'speech-tools');
+  const mic=el('button','Antwort sprechen','secondary');
+  const hint=el('p','Danach den Text prüfen und bestätigen.');
+  const permission=el('button','App-Berechtigungen öffnen','text-button hidden');
+  permission.type='button';
+  permission.onclick=()=>androidApp?.openPermissionSettings?.();
+  mic.type='button';
+  mic.disabled=!!result;
+  const Recognition=androidApp?.listen?AndroidRecognition:(window.SpeechRecognition||window.webkitSpeechRecognition);
+  if(!Recognition){
+   mic.disabled=true;
+   hint.textContent='Dieser Browser unterstützt kein Diktieren. Du kannst die Antwort hier eingeben oder das Tastaturmikrofon nutzen.';
+  }
+  mic.onclick=()=>{
+   stopSpeech();
+   const rec=new Recognition();
+   recognition=rec;
+   rec.lang=locale(answerLang);
+   rec.maxAlternatives=3;
+   rec.interimResults=false;
+   mic.disabled=true;
+   permission.classList.add('hidden');
+   hint.textContent='Ich höre zu …';
+   rec.onresult=e=>{
+    input.value=e.results[0][0].transcript;
+    hint.textContent='Bitte prüfen. Erst „Antwort prüfen“ wertet deine Antwort.';
+    input.focus();
+   };
+   rec.onerror=e=>{
+    hint.textContent=e.error==='not-allowed'?'Bitte Mikrofon erlauben oder die Antwort eingeben.':e.error==='unavailable'?'Diktieren ist für diese Sprache gerade nicht verfügbar. Du kannst die Antwort tippen.':'Nicht verstanden. Versuche es noch einmal oder korrigiere den Text.';
+    if(e.error==='not-allowed'&&androidApp?.openPermissionSettings)permission.classList.remove('hidden');
+   };
+   rec.onend=()=>{mic.disabled=false;recognition=null;};
+   try{rec.start();}catch{mic.disabled=false;hint.textContent='Das Mikrofon konnte nicht gestartet werden. Bitte erneut versuchen.';}
+  };
+  tools.append(mic,hint,permission);
+  form.append(tools);
+ }
  const submit=el('button','Antwort prüfen','primary large');submit.type='submit';submit.disabled=!!result;form.append(label,input,submit);form.onsubmit=e=>{e.preventDefault();if(input.value.trim())check(input.value);else input.focus();};$('answers').append(form);if(!result&&s.mode==='type')setTimeout(()=>input.focus({preventScroll:true}),50);
  }if(result)renderFeedback(result,c);
 }
@@ -470,6 +508,10 @@ function renderAccount(){
 
 for(const [id,key] of [['prefmotion','motion'],['prefhaptics','haptics'],['prefsound','sound']])$(id).onchange=()=>{db.preferences[key]=$(id).checked;applyEffects(db.preferences);persist();if(key==='sound'&&db.preferences.sound)celebrate(0,{...db.preferences,haptics:false,motion:false},{preview:true});};
 $('previeweffects').onclick=()=>{$('accountdialog').close();celebrate(0,db.preferences,{demo:true});};
+if(androidApp?.openPermissionSettings){
+ show('apppermissions');
+ $('apppermissions').onclick=()=>androidApp.openPermissionSettings();
+}
 $('accountbutton').onclick=()=>{menu.close();renderAccount();$('accountdialog').showModal();};$('syncnow').onclick=async()=>{await store.refresh();await store.flush();};
 $('sharelast').onclick=()=>$('sharechallenge').click();
 $('sharechallenge').onclick=()=>{if(!lastRound)return;show('sharesignin',!store.user);show('createchallenge',!!store.user);show('sharelinkbox',false);$('sharestatus').textContent='';$('createchallenge').disabled=false;const correct=lastRound.results.filter(r=>r.correct).length;$('sharesummary').textContent=`${correct} von ${lastRound.items.length} richtig · ${modes[lastRound.mode]}. Fordere jemanden mit genau dieser Runde heraus.`;$('sharedialog').showModal();};

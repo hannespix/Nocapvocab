@@ -16,6 +16,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.view.Gravity;
@@ -293,6 +294,25 @@ public final class LearnActivity extends Activity {
     }
 
     private final class PickerClient extends WebChromeClient {
+        private void openPicker(FileChooserParams params) {
+            String[] accepted = params.getAcceptTypes();
+            boolean imagesOnly = accepted.length == 1 && "image/*".equals(accepted[0]);
+            if (imagesOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                try {
+                    startActivityForResult(new Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*"), PICK_FILE);
+                    return;
+                } catch (ActivityNotFoundException unavailable) {
+                    // Older or device-managed configurations can still have the system file picker.
+                }
+            }
+            String filter = imagesOnly ? "image/*" : "*/*";
+            Intent document = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(filter)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(document, PICK_FILE);
+        }
+
         @Override
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
             finishFilePick(null);
@@ -309,17 +329,31 @@ public final class LearnActivity extends Activity {
                     camera.setClipData(ClipData.newRawUri("photo", cameraUri));
                     startActivityForResult(camera, PICK_FILE);
                 } else {
-                    startActivityForResult(params.createIntent(), PICK_FILE);
+                    openPicker(params);
                 }
             } catch (ActivityNotFoundException | IOException | SecurityException exception) {
                 finishFilePick(null);
-                notifyUser(R.string.learner_picker_unavailable);
+                notifyUser(params.isCaptureEnabled()
+                        ? R.string.learner_camera_unavailable : R.string.learner_picker_unavailable);
             }
             return true;
         }
     }
 
     private final class AndroidActions {
+        @JavascriptInterface
+        public void openPermissionSettings() {
+            runOnUiThread(() -> {
+                Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", getPackageName(), null));
+                try {
+                    startActivity(details);
+                } catch (ActivityNotFoundException | SecurityException exception) {
+                    notifyUser(R.string.learner_permissions_unavailable);
+                }
+            });
+        }
+
         @JavascriptInterface
         public void rewardHaptic(boolean milestone) {
             runOnUiThread(() -> {

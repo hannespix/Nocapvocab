@@ -46,6 +46,20 @@ for match in re.finditer(r"<node\b[^>]*>", tree):
     return 1
 }
 
+wait_for_android_action() {
+    local action="$1" activity_list
+    for attempt in {1..8}; do
+        activity_list=$(adb shell dumpsys activity activities)
+        if grep -Fq "act=$action " <<< "$activity_list"; then
+            echo "NoCapVocab opened $action."
+            return
+        fi
+        sleep 1
+    done
+    echo "Android did not open $action."
+    grep -E 'topResumedActivity|Intent \{' <<< "$activity_list" | head -20 || true
+    return 1
+}
 
 for attempt in {1..8}; do
     ui=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null || true)
@@ -70,12 +84,31 @@ for attempt in {1..8}; do
         echo 'Android registered the reward vibration with Chrome disabled.'
         tap_control 'Menü'
         tap_control 'Einstellungen'
+        tap_control 'App-Berechtigungen'
+        wait_for_android_action 'android.settings.APPLICATION_DETAILS_SETTINGS'
+        adb shell input keyevent KEYCODE_BACK
+        tap_control 'Menü'
+        tap_control 'Einstellungen'
         tap_control 'Konto verbinden'
         for scan in {1..8}; do
             account_ui=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null || true)
             if grep -Fq 'Gerätecode' <<< "$account_ui"; then
                 adb shell pm list packages -d | grep -Fx 'package:com.android.chrome'
                 echo 'NoCapVocab opened the device-code account form with Chrome disabled.'
+                tap_control 'Schließen'
+                tap_control 'Menü'
+                tap_control 'Importieren'
+                if adb shell cmd package resolve-activity --brief -a android.media.action.IMAGE_CAPTURE | grep -q '/'; then
+                    tap_control 'Foto aufnehmen'
+                    wait_for_android_action 'android.media.action.IMAGE_CAPTURE'
+                    adb shell input keyevent KEYCODE_BACK
+                fi
+                tap_control 'Bild auswählen'
+                wait_for_android_action 'android.provider.action.PICK_IMAGES'
+                adb shell input keyevent KEYCODE_BACK
+                tap_control 'Datei'
+                tap_control 'Datei auswählen'
+                wait_for_android_action 'android.intent.action.OPEN_DOCUMENT'
                 exit 0
             fi
         done
