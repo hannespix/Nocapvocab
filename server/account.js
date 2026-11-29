@@ -1,11 +1,11 @@
 import {migrateDatabase} from '../public/learning-core.js';
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 async function accountBody(request){const max=1250000;if(Number(request.headers.get('content-length'))>max)throw Error('large');const reader=request.body?.getReader();if(!reader)throw Error('empty');let length=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>max){await reader.cancel();throw Error('large');}chunks.push(value);}const bytes=new Uint8Array(length);let at=0;for(const c of chunks){bytes.set(c,at);at+=c.length;}return JSON.parse(new TextDecoder().decode(bytes));}
-export async function handleAccount(request,env){
+export async function handleAccount(request,env,allowAI=true){
  const id=request.headers.get('oai-authenticated-user-id');if(!id)return reply({authenticated:false},401);
  if(!env.DB)return reply({message:'Dein Konto ist gerade nicht erreichbar. Dein Lernstand bleibt auf diesem Gerät erhalten.'},503);
  let name=request.headers.get('oai-authenticated-user-full-name')||'';if(request.headers.get('oai-authenticated-user-full-name-encoding')==='percent-encoded-utf-8'){try{name=decodeURIComponent(name);}catch{name='';}}
- const user={id,name,email:request.headers.get('oai-authenticated-user-email')||''};
+ const user={id,name,email:request.headers.get('oai-authenticated-user-email')||'',...(allowAI?{}:{ai:false})};
  try{
   if(request.method==='GET'){const row=await env.DB.prepare('SELECT state,revision,updated_at FROM user_progress WHERE user_id=?').bind(id).first();return reply({authenticated:true,user,state:row?JSON.parse(row.state):null,revision:row?.revision||0,updatedAt:row?.updated_at||null});}
   if(request.method!=='PUT')return reply({message:'Nicht unterstützte Anfrage.'},405);

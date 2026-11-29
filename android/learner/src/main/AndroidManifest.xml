@@ -1,12 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
     <application android:label="@string/learner_app_name" android:icon="@drawable/ic_launcher"
         android:allowBackup="false" android:usesCleartextTraffic="false"
         android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
-        <activity android:name=".LearnActivity" android:exported="true">
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.camera" android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/camera_paths" />
+        </provider>
+        <activity android:name=".LearnActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nocapvocab-lernen" android:host="account" android:path="/return" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nocapvocab-lernen" android:host="open"
+                    android:pathPrefix="/test/" />
+                <data android:pathPrefix="/challenge/" />
             </intent-filter>
         </activity>
     </application>

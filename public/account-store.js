@@ -1,7 +1,8 @@
 import {newDatabase,migrateDatabase} from './learning-core.js';
+import {apiFetch} from './platform.js';
 const GUEST='vocaboo-v3',ACTIVE='vocaboo-active-account';
 export class AccountStore{
- constructor(ui,storage=localStorage,network=(...args)=>fetch(...args)){this.ui=ui;this.storage=storage;this.network=network;this.user=null;this.revision=0;this.dirty=false;this.verified=false;this.saving=false;this.generation=0;this.state=this.read(GUEST)||newDatabase();
+ constructor(ui,storage=localStorage,network=apiFetch){this.ui=ui;this.storage=storage;this.network=network;this.user=null;this.revision=0;this.dirty=false;this.verified=false;this.saving=false;this.generation=0;this.state=this.read(GUEST)||newDatabase();
   const active=this.raw(ACTIVE);if(active?.id){const cached=this.raw(this.key(active.id));if(cached?.state){try{this.state=migrateDatabase(cached.state);this.user=active;this.revision=cached.revision||0;this.dirty=!!cached.pending;}catch{}}}
  }
  key(id=this.user?.id){return 'vocaboo-account:'+id;}
@@ -12,6 +13,17 @@ export class AccountStore{
  save(state){this.state=state;this.generation++;this.dirty=!!this.user;this.cache();if(this.user){this.ui.onStatus('pending','Wird gespeichert …');this.schedule();}else this.ui.onStatus('guest','Auf diesem Gerät');}
  schedule(){clearTimeout(this.timer);if(this.verified)this.timer=setTimeout(()=>this.flush(),400);}
  changed(){this.ui.onChange(this.state,this.user);}
+ disconnectThisDevice(){
+  const id=this.user?.id;
+  if(id)this.storage.removeItem(this.key(id));
+  this.storage.removeItem(ACTIVE);
+  clearTimeout(this.timer);
+  this.user=null;this.revision=0;this.verified=false;this.dirty=false;
+  this.generation++;
+  this.state=this.read(GUEST)||newDatabase();
+  this.changed();
+  this.ui.onStatus('guest','Auf diesem Gerät');
+ }
  async refresh(){if(this.refreshing||this.saving)return;this.refreshing=true;
   try{
    const res=await this.network('/api/account',{cache:'no-store',signal:AbortSignal.timeout(10000)});

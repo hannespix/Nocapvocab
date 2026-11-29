@@ -25,8 +25,11 @@ const education=(await readFile('server/enrich.js','utf8')).replace("import {cle
 const sharingCore=(await readFile('public/test-sharing-core.js','utf8')).replace(/import .*?;\n/g,'').replace(/export /g,'');
 const sharing=(await readFile('server/test-shares.js','utf8')).replace(/import .*?;\n/g,'').replace(/export /g,'');
 const importFiles=(await readFile('public/import-files.js','utf8')).replace(/export /g,'');
-const source=importFiles+'\n'+sharingCore+'\n'+sharing+'\n'+education+'\n'+challenges+'\n'+core+'\n'+account+'\n'+(await readFile('server/index.js','utf8')).replace("import {DOCUMENT_TYPES, DOCUMENT_PAIRS_PER_SECTION, FILE_SIZE_LIMIT} from '../public/import-files.js';",'').replace("import {handleTestShares} from './test-shares.js';",'').replace("import {handleEducation} from './enrich.js';",'').replace("import {handleAccount} from './account.js';",'').replace("import {handleChallenge} from './challenges.js';",'');
+const androidSession=(await readFile('server/android-session.js','utf8')).replace(/^export \{.*\};$/gm,'');
+const worker=(await readFile('server/index.js','utf8')).replace(/^import \{.*\} from '.*';$/gm,'');
+const source=[importFiles,sharingCore,sharing,education,challenges,core,account,androidSession,worker].join('\n');
 await rm('dist',{recursive:true,force:true});await mkdir('dist/server',{recursive:true});await mkdir('dist/.openai',{recursive:true});
 await writeFile('dist/server/index.js','const ASSETS='+JSON.stringify(assets)+';\n'+source);
 await cp('.openai/hosting.json','dist/.openai/hosting.json');
+await cp('drizzle','dist/.openai/drizzle',{recursive:true});
 console.log('Built Worker with '+Object.keys(assets).length+' public assets.');

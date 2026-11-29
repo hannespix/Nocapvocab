@@ -1,11 +1,13 @@
+import {apiFetch} from './platform.js';
+
 const pending=new Map();let unavailable='';
 export function resetEducation(){pending.clear();unavailable='';}
 export async function fetchEducation(word,language,meaning=''){
  if(unavailable)throw Error(unavailable);const key=JSON.stringify([language,word,meaning]);if(pending.has(key))return pending.get(key);
- const request=(async()=>{const response=await fetch('/api/education',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word,language,meaning}),signal:AbortSignal.timeout(40000)});const body=await response.json();if(!response.ok){if(['billing_required','configuration','signin','limit','unavailable'].includes(body.code))unavailable=body.message;throw Error(body.message||'Die Lernkarte konnte nicht geladen werden.');}return body.education;})();pending.set(key,request);try{return await request;}finally{pending.delete(key);}
+ const request=(async()=>{const response=await apiFetch('/api/education',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word,language,meaning}),signal:AbortSignal.timeout(40000)});const body=await response.json();if(!response.ok){if(['billing_required','configuration','signin','limit','unavailable'].includes(body.code))unavailable=body.message;throw Error(body.message||'Die Lernkarte konnte nicht geladen werden.');}return body.education;})();pending.set(key,request);try{return await request;}finally{pending.delete(key);}
 }
 export async function fetchImportCards(words,language){
- const send=()=>fetch('/api/education',{
+ const send=()=>apiFetch('/api/education',{
   method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({words,language}),signal:AbortSignal.timeout(60000)
  });

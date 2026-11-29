@@ -1,3 +1,4 @@
+import {apiFetch} from './platform.js';
 import {parsePairs} from './learning-core.js';
 import {DOCUMENT_TYPES, FILE_SIZE_LIMIT, BULK_FILE_LIMIT, extensionOf, isTableText, tablePairs} from './import-files.js';
 import {isModernOffice, officeSections, pdfSections, textSections} from './bulk-import.js';
@@ -12,7 +13,7 @@ const wait = (milliseconds, signal) => new Promise((resolve, reject) => {
   if (signal.aborted) stop();
 });
 
-export function initImport({getDB, hasSession}) {
+export function initImport({getDB, hasSession, aiEnabled}) {
   const $ = id => document.getElementById(id);
   const show = (id, visible) => $(id).classList.toggle('hidden', !visible);
   const tabs = [...document.querySelectorAll('[data-import-method]')];
@@ -36,6 +37,11 @@ export function initImport({getDB, hasSession}) {
   }
 
   function renderMode() {
+    const ai=aiEnabled();
+    if(!ai&&mode==='photo')mode='text';
+    tabs.find(tab=>tab.dataset.importMethod==='photo').hidden=!ai;
+    $('analyzetext').hidden=!ai;
+    $('documentsuggest').closest('label').hidden=!ai;
     for (const [items,key,value] of [[tabs,'importMethod',mode],[kinds,'photoKind',photoKind]]) {
       for (const item of items) {
         item.classList.toggle('active', item.dataset[key] === value);
@@ -265,7 +271,8 @@ export function initImport({getDB, hasSession}) {
   }
 
   async function mayUseAI(signal) {
-    const response = await fetch('/api/scan/status', {cache:'no-store',
+    if(!aiEnabled())throw Error('Auf diesem Gerät kannst du Vokabellisten als Text oder Tabelle einfügen.');
+    const response = await apiFetch('/api/scan/status', {cache:'no-store',
       signal:AbortSignal.any([signal, AbortSignal.timeout(10000)])});
     if (!response.ok) throw Error('Für die KI-Analyse brauchst du eine Internetverbindung.');
     const info = await response.json();
@@ -304,7 +311,7 @@ export function initImport({getDB, hasSession}) {
   }
 
   async function recognize(input, signal) {
-    const response = await fetch('/api/scan', {
+    const response = await apiFetch('/api/scan', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({...input, language:getDB().settings.language}),
       signal:AbortSignal.any([signal, AbortSignal.timeout(75000)])

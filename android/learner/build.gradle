@@ -7,6 +7,7 @@ def learnerAssets = layout.buildDirectory.dir('generated/learnerAssets')
 android {
     namespace 'de.pix.nocapvocab.lernen'
     compileSdk 36
+    buildToolsVersion '36.0.0'
     defaultConfig {
         applicationId 'de.pix.nocapvocab.lernen'
         minSdk 24
@@ -37,31 +38,31 @@ android {
     sourceSets.main.res.srcDir(rootProject.file('app/src/main/res'))
 }
 
+dependencies { implementation 'androidx.core:core:1.15.0' }
+
 tasks.register('copyLearnerAssets', Sync) {
     into learnerAssets
     from('src/main/embedded')
     from(rootProject.file('../public')) {
-        exclude '.well-known/**', 'sw.js', 'android/**', '*.zip'
+        exclude '.well-known/**', 'sw.js', 'android/**', 'downloads/**', 'android-connect.css'
         filesMatching('index.html') {
             filter { line ->
-                line.replace('</head>', '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; connect-src \'self\'; object-src \'none\'; frame-src \'none\'; form-action \'none\'; base-uri \'none\'"><link rel="stylesheet" href="learner.css"></head>')
+                line.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; connect-src https://nocapvocab.pixer.chatgpt.site; img-src \'self\' blob: data:; object-src \'none\'; frame-src \'none\'; form-action \'none\'; base-uri \'none\'"><link rel="stylesheet" href="learner.css">')
                     .replace('<html lang="de">', '<html lang="de" class="learner">')
-                    .replace('Tests & Challenges', 'Vokabeltests')
-                    .replace('Reise &amp; Challenge', 'Deine Reise')
-                    .replace('Neue Wörter laden.', 'Wortliste einfügen.')
             }
-        }
-        filesMatching('photo-import.js') {
-            filter { line -> line.replace("let mode = 'photo',", "let mode = 'text',") }
         }
         filesMatching('app.js') {
             filter { line ->
                 if (line.startsWith("if('serviceWorker'")) return ''
-                if (line.contains('Für zusätzliche KI-Erklärungen und Verbformen bitte anmelden')) return ' if(!store.user)return;'
-                return line.replace("\$('worddetails').open=!!w;", "\$('worddetails').open=true;")
-                    .replace('Mit Anmeldung ergänzt die KI dein Wort. Ohne Anmeldung kannst du die Übersetzung unter Details eintragen.', 'Gib das Wort und seine deutsche Übersetzung ein.')
+                return line
             }
         }
+    }
+    into('vendor') {
+        from(rootProject.file('../node_modules/pdf-lib/dist/pdf-lib.esm.min.js')) { rename { 'pdf-lib.js' } }
+        from(rootProject.file('../node_modules/pdf-lib/LICENSE.md')) { rename { 'pdf-lib-license.txt' } }
+        from(rootProject.file('../node_modules/fflate/esm/browser.js')) { rename { 'fflate.js' } }
+        from(rootProject.file('../node_modules/fflate/LICENSE')) { rename { 'fflate-license.txt' } }
     }
 }
 

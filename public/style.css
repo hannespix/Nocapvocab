@@ -301,3 +301,13 @@ main{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
 .import-cards progress{display:block;width:100%}
 .import-cards button{min-height:44px}
 .import-history-row p[role="status"]:empty{display:none}
+
+.device-account{margin-top:16px}
+.device-account form,.device-account details[open]{display:grid;gap:8px}
+.device-account summary{padding:10px 0;cursor:pointer}
+.device-account input,.device-account select{width:100%}
+.device-account .hint:empty{display:none}
+.device-code{font:700 1.25rem Figtree;letter-spacing:.12em;user-select:all;padding:8px 0}
+
+#appinviteform{display:grid;gap:8px}
+#appinviteerror:empty{display:none}

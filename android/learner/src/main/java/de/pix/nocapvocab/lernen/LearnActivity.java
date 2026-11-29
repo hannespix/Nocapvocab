@@ -1,14 +1,25 @@
 package de.pix.nocapvocab.lernen;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.pm.PackageManager;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 import android.view.Gravity;
 import android.view.WindowInsets;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -16,18 +27,39 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.core.content.FileProvider;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Set;
 
 public final class LearnActivity extends Activity {
     private static final String ASSET_HOST = "appassets.androidplatform.net";
     private static final String HOME = "https://" + ASSET_HOST + "/index.html";
+    private static final String SITE_HOST = "nocapvocab.pixer.chatgpt.site";
+    private static final String SITE = "https://" + SITE_HOST;
+    private static final int PICK_FILE = 41;
+    private static final int SAVE_BACKUP = 42;
 
     private FrameLayout frame;
     private WebView learner;
+    private ValueCallback<Uri[]> fileResult;
+    private Uri cameraUri;
+    private File cameraFile;
+    private String backup;
+    private TextToSpeech speech;
+    private OfflineDictation dictation;
+    private volatile boolean speechReady;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -43,24 +75,54 @@ public final class LearnActivity extends Activity {
             return insets;
         });
         setContentView(frame);
+        speech = new TextToSpeech(this, status -> speechReady = status == TextToSpeech.SUCCESS);
+        dictation = new OfflineDictation(this, this::dictationResult);
+        removeOldPhotos();
 
         try {
             learner = new WebView(this);
             WebSettings settings = learner.getSettings();
-            // JavaScript and local storage are only used by the lesson assets in this APK.
+            // Only the packaged assets can navigate or execute scripts in this WebView.
             settings.setJavaScriptEnabled(true);
             settings.setDomStorageEnabled(true);
             settings.setAllowFileAccess(false);
-            settings.setAllowContentAccess(false);
-            settings.setBlockNetworkLoads(true);
+            settings.setAllowContentAccess(true);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             settings.setGeolocationEnabled(false);
             settings.setJavaScriptCanOpenWindowsAutomatically(false);
+            learner.addJavascriptInterface(new AndroidActions(), "NoCapVocabAndroid");
             learner.setWebViewClient(new AssetClient());
+            learner.setWebChromeClient(new PickerClient());
             frame.addView(learner, new FrameLayout.LayoutParams(-1, -1));
-            learner.loadUrl(HOME);
+            learner.loadUrl(HOME + linkFragment(getIntent()));
         } catch (RuntimeException exception) {
             showUnavailable();
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (learner != null) learner.evaluateJavascript("window.dispatchEvent(new Event('nocapvocab-resume'));", null);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String fragment = linkFragment(intent);
+        if (learner != null && !fragment.isEmpty()) {
+            learner.evaluateJavascript("location.hash=" + JSONObject.quote(fragment), null);
+        }
+    }
+
+    private static String linkFragment(Intent intent) {
+        Uri uri = intent.getData();
+        if (!Intent.ACTION_VIEW.equals(intent.getAction()) || uri == null
+                || !"nocapvocab-lernen".equals(uri.getScheme()) || !"open".equals(uri.getHost())) return "";
+        String path = uri.getPath();
+        if (path == null || !path.matches("/(test|challenge)/[a-f0-9]{32}")) return "";
+        return "#" + path.substring(1).replace('/', '=');
     }
 
     private static boolean isLocal(Uri uri) {
@@ -69,11 +131,9 @@ public final class LearnActivity extends Activity {
     }
 
     private WebResourceResponse openAsset(Uri uri) {
-        if (!isLocal(uri)) return response(403, "Forbidden", "");
         String path = uri.getPath();
-        if ("/api/account".equals(path)) return response(401, "Unauthorized", "{\"authenticated\":false}");
         if (path == null || path.equals("/")) path = "/index.html";
-        if (!path.matches("/[A-Za-z0-9_.-]+") || path.contains("..")) return response(404, "Not Found", "");
+        if (!path.matches("/(?:vendor/)?[A-Za-z0-9_.-]+") || path.contains("..")) return response(404, "Not Found", "");
 
         String type;
         if (path.endsWith(".html")) type = "text/html";
@@ -121,8 +181,204 @@ public final class LearnActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        finishFilePick(null);
+        if (dictation != null) dictation.cancel();
+        if (speech != null) speech.shutdown();
         releaseWebView();
         super.onDestroy();
+    }
+
+    private void removeOldPhotos() {
+        File[] files = new File(getCacheDir(), "camera").listFiles();
+        if (files == null) return;
+        long threshold = System.currentTimeMillis() - 86400000;
+        for (File file : files) if (file.lastModified() < threshold) file.delete();
+    }
+
+    private void finishFilePick(Uri selected) {
+        if (cameraFile != null && selected == null) cameraFile.delete();
+        if (cameraUri != null) {
+            revokeUriPermission(cameraUri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        }
+        cameraFile = null;
+        cameraUri = null;
+        ValueCallback<Uri[]> callback = fileResult;
+        fileResult = null;
+        if (callback != null) callback.onReceiveValue(selected == null ? null : new Uri[]{selected});
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == PICK_FILE) {
+            Uri selected = null;
+            if (result == RESULT_OK) {
+                if (cameraUri != null && cameraFile.length() > 0) selected = cameraUri;
+                else if (cameraUri == null && data != null) {
+                    Uri picked = data.getData();
+                    if (picked != null && "content".equals(picked.getScheme())
+                            && hasExternalUriPermission(picked, Intent.FLAG_GRANT_READ_URI_PERMISSION)) selected = picked;
+                }
+            }
+            finishFilePick(selected);
+        } else if (request == SAVE_BACKUP) {
+            String contents = backup;
+            backup = null;
+            if (result == RESULT_OK && data != null && data.getData() != null && contents != null) {
+                Uri destination = data.getData();
+                if (!"content".equals(destination.getScheme())
+                        || !hasExternalUriPermission(destination, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) return;
+                new Thread(() -> saveBackup(destination, contents), "vocabulary-backup").start();
+            }
+        }
+    }
+
+    private boolean hasExternalUriPermission(Uri uri, int flag) {
+        return !String.valueOf(uri.getAuthority()).startsWith(getPackageName())
+                && checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(), flag)
+                    == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] result) {
+        super.onRequestPermissionsResult(request, permissions, result);
+        if (dictation != null) dictation.permissionResult(request, result);
+    }
+
+    private void dictationResult(int id, String status, String text) {
+        if (learner == null) return;
+        try {
+            String value = new JSONObject().put("id", id).put("status", status).put("text", text).toString();
+            learner.evaluateJavascript("window.dispatchEvent(new CustomEvent('nocapvocab-speech',{detail:JSON.parse("
+                    + JSONObject.quote(value) + ")}));", null);
+        } catch (JSONException ignored) {
+            // No result is sent if the Android provider returns unusable text.
+        }
+    }
+
+    private void saveBackup(Uri path, String contents) {
+        try (OutputStream stream = getContentResolver().openOutputStream(path, "wt")) {
+            if (stream == null) throw new IOException();
+            stream.write(contents.getBytes(StandardCharsets.UTF_8));
+            notifyUser(R.string.learner_backup_saved);
+        } catch (IOException | SecurityException exception) {
+            notifyUser(R.string.learner_backup_failed);
+        }
+    }
+
+    private void notifyUser(int message) {
+        runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
+    }
+
+    private final class PickerClient extends WebChromeClient {
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            finishFilePick(null);
+            fileResult = callback;
+            try {
+                if (params.isCaptureEnabled()) {
+                    File directory = new File(getCacheDir(), "camera");
+                    if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException();
+                    cameraFile = File.createTempFile("photo-", ".jpg", directory);
+                    cameraUri = FileProvider.getUriForFile(LearnActivity.this, getPackageName() + ".camera", cameraFile);
+                    Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                            .putExtra(MediaStore.EXTRA_OUTPUT, cameraUri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    camera.setClipData(ClipData.newRawUri("photo", cameraUri));
+                    startActivityForResult(camera, PICK_FILE);
+                } else {
+                    startActivityForResult(params.createIntent(), PICK_FILE);
+                }
+            } catch (ActivityNotFoundException | IOException | SecurityException exception) {
+                finishFilePick(null);
+                notifyUser(R.string.learner_picker_unavailable);
+            }
+            return true;
+        }
+    }
+
+    private final class AndroidActions {
+        @JavascriptInterface
+        public void copyText(String text) {
+            if (text == null || text.length() > 4000) return;
+            runOnUiThread(() -> {
+                ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("NoCapVocab", text));
+            });
+        }
+
+        @JavascriptInterface
+        public void listen(int id, String language) {
+            runOnUiThread(() -> dictation.listen(id, language));
+        }
+
+        @JavascriptInterface
+        public void abortListening() {
+            runOnUiThread(() -> dictation.cancel());
+        }
+
+        @JavascriptInterface
+        public String readSession() {
+            return getPreferences(MODE_PRIVATE).getString("siteSession", "");
+        }
+
+        @JavascriptInterface
+        public void saveSession(String session) {
+            if (session == null || session.length() > 512) return;
+            if (session.isEmpty()) getPreferences(MODE_PRIVATE).edit().remove("siteSession").apply();
+            else getPreferences(MODE_PRIVATE).edit().putString("siteSession", session).apply();
+        }
+
+        @JavascriptInterface
+        public void shareLink(String title, String text, String link) {
+            if (link == null || !link.startsWith(SITE + "/#")
+                    || !link.substring(SITE.length() + 2).matches("(test|challenge)=[a-f0-9]{32}")) return;
+            runOnUiThread(() -> {
+                Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, text + "\n" + link);
+                startActivity(Intent.createChooser(share, null));
+            });
+        }
+
+        @JavascriptInterface
+        public void saveBackup(String filename, String contents) {
+            if (filename == null || !filename.matches("nocapvocab-[0-9-]+\\.json")
+                    || contents == null || contents.length() > 2_000_000) {
+                notifyUser(R.string.learner_backup_failed);
+                return;
+            }
+            runOnUiThread(() -> {
+                if (backup != null) return;
+                backup = contents;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/json").putExtra(Intent.EXTRA_TITLE, filename), SAVE_BACKUP);
+                } catch (ActivityNotFoundException exception) {
+                    backup = null;
+                    notifyUser(R.string.learner_picker_unavailable);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean speak(String text, String language) {
+            if (!speechReady || speech == null || text == null || text.length() > 3000) return false;
+            Set<Voice> voices = speech.getVoices();
+            if (voices == null) return false;
+            Locale locale = Locale.forLanguageTag(language);
+            Voice voice = voices.stream().filter(candidate -> !candidate.isNetworkConnectionRequired()
+                    && locale.getLanguage().equals(candidate.getLocale().getLanguage()))
+                    .min((first, second) -> Boolean.compare(locale.equals(second.getLocale()), locale.equals(first.getLocale())))
+                    .orElse(null);
+            return voice != null && speech.setVoice(voice) == TextToSpeech.SUCCESS
+                    && speech.setSpeechRate(0.85f) == TextToSpeech.SUCCESS
+                    && speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vocabulary") == TextToSpeech.SUCCESS;
+        }
+
+        @JavascriptInterface
+        public void stopSpeech() {
+            if (speech != null) speech.stop();
+        }
     }
 
     private final class AssetClient extends WebViewClient {
@@ -135,8 +391,14 @@ public final class LearnActivity extends Activity {
 
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            Uri uri = request.getUrl();
+            String path = uri.getPath();
+            if ("https".equals(uri.getScheme()) && SITE_HOST.equals(uri.getHost())
+                    && uri.getPort() == -1 && uri.getUserInfo() == null && !request.isForMainFrame()
+                    && path != null && path.startsWith("/api/")) return null;
+            if (!isLocal(uri)) return response(403, "Forbidden", "");
             if (!"GET".equals(request.getMethod())) return response(405, "Method Not Allowed", "");
-            return openAsset(request.getUrl());
+            return openAsset(uri);
         }
 
         @Override

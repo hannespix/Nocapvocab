@@ -29,6 +29,20 @@
       "when": 1795964400000,
       "tag": "0003_test_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795996800000,
+      "tag": "0004_android_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795996800001,
+      "tag": "0005_android_access",
+      "breakpoints": true
     }
   ]
 }

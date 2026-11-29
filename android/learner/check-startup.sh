@@ -16,6 +16,35 @@ adb shell wm dismiss-keyguard
 adb logcat -b crash -c
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$app/.LearnActivity"
 
+tap_control() {
+    local label="$1" xml point
+    for attempt in {1..8}; do
+        xml=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null || true)
+        point=$(python -c '
+import re, sys
+name = re.escape(sys.argv[1])
+tree = sys.stdin.read()
+for match in re.finditer(r"<node\b[^>]*>", tree):
+    tag = match.group()
+    if re.search(r" (?:text|content-desc)=\"" + name + r"\"", tag):
+        bounds = re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", tag)
+        if bounds:
+            x1,y1,x2,y2 = map(int,bounds.groups())
+            print((x1+x2)//2,(y1+y2)//2)
+            break
+' "$label" <<< "$xml")
+        if [ -n "$point" ]; then
+            read -r x y <<< "$point"
+            adb shell input tap "$x" "$y"
+            return
+        fi
+    done
+    echo "Did not find $label"
+    printf '%s\n' "$xml" | cut -c1-2000
+    return 1
+}
+
+
 for attempt in {1..8}; do
     ui=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null || true)
     if grep -Fq 'Lernrunde einstellen' <<< "$ui" && grep -Fq "package=\"$app\"" <<< "$ui"; then
@@ -25,7 +54,20 @@ for attempt in {1..8}; do
             exit 1
         fi
         echo 'NoCapVocab rendered the learning screen with Chrome and networking disabled.'
-        exit 0
+        tap_control 'Menü'
+        tap_control 'Einstellungen'
+        tap_control 'Konto verbinden'
+        for scan in {1..8}; do
+            account_ui=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null || true)
+            if grep -Fq 'Gerätecode' <<< "$account_ui"; then
+                adb shell pm list packages -d | grep -Fx 'package:com.android.chrome'
+                echo 'NoCapVocab opened the device-code account form with Chrome disabled.'
+                exit 0
+            fi
+        done
+        echo 'Could not find the device-code account form.'
+        printf '%s\n' "$account_ui" | cut -c1-3500
+        exit 1
     fi
     sleep 2
 done

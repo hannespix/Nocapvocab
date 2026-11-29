@@ -3,6 +3,7 @@ import {handleTestShares} from './test-shares.js';
 import {handleEducation} from './enrich.js';
 import {handleChallenge} from './challenges.js';
 import {handleAccount} from './account.js';
+import {ANDROID_ORIGIN, ANDROID_SESSION_PATH, ANDROID_CONNECT_PATH,ANDROID_CODE_PATH,ANDROID_CLAIM_PATH,handleAndroidCode,claimAndroidCode, androidCors, androidPreflight, androidSessionReply, handleAndroidSession, handleAndroidConnect, authorizeAndroid} from './android-session.js';
 export const LIMITS={user:10,global:50,minute:5};
 export const BULK_LIMITS={user:240,global:1200,minute:40};
 const MAX_BODY=8_500_000;
@@ -114,14 +115,40 @@ export async function scan(request,env,ctx){
   const text=content.filter(c=>c.type==='output_text').map(c=>c.text).join('');const data=cleanRecognition(JSON.parse(text),plainPhoto?100:DOCUMENT_PAIRS_PER_SECTION);return json(data);
  }catch(e){return fail(e.name==='TimeoutError'?'recognition_timeout':'recognition_failed',e.name==='TimeoutError'?'Die Erkennung hat zu lange gedauert. Bitte einen kleineren Abschnitt verwenden.':'Die KI-Antwort konnte nicht sicher gelesen werden. Bitte eine besser lesbare Vorlage verwenden.',502);}
 }
-export default {async fetch(request,env,ctx){
- const url=new URL(request.url);
+function handleApi(request,env,ctx,url,allowAI=true){
+ if(!allowAI&&['/api/scan','/api/education'].includes(url.pathname)){
+  return json({code:'device_without_ai',message:'Auf diesem Gerät kannst du gespeicherte Lernkarten lernen.'},403);
+ }
  if(url.pathname==='/api/test-shares'||url.pathname.startsWith('/api/test-shares/'))return handleTestShares(request,env);
  if(url.pathname==='/api/challenges'||url.pathname.startsWith('/api/challenges/'))return handleChallenge(request,env,ctx);
  if(url.pathname==='/api/education')return handleEducation(request,env,ctx);
- if(url.pathname==='/api/account')return handleAccount(request,env);
+ if(url.pathname==='/api/account')return handleAccount(request,env,allowAI);
  if(url.pathname==='/api/scan')return scan(request,env,ctx);
- if(url.pathname==='/api/scan/status')return json({authenticated:!!request.headers.get('oai-authenticated-user-id'),configured:!!env.OPENAI_API_KEY&&!!env.DB,dailyLimit:LIMITS.user});
+ if(url.pathname==='/api/scan/status')return json({authenticated:!!request.headers.get('oai-authenticated-user-id'),configured:allowAI&&!!env.OPENAI_API_KEY&&!!env.DB,dailyLimit:LIMITS.user});
+ return new Response('Not found',{status:404});
+}
+export default {async fetch(request,env,ctx){
+ const url=new URL(request.url);
+ if(url.pathname===ANDROID_CODE_PATH){
+  try{return await handleAndroidCode(request,env,url,promise=>ctx?.waitUntil(promise.catch(()=>{})),takeQuota);}
+  catch{return androidSessionReply({message:'Die Geräteanmeldung ist gerade nicht erreichbar.'},503);}
+ }
+ if(url.pathname===ANDROID_CONNECT_PATH)return handleAndroidConnect(request,env,url);
+ if(url.pathname.startsWith('/api/')){
+  const fromAndroid=request.headers.get('origin')===ANDROID_ORIGIN;
+  if([ANDROID_SESSION_PATH,ANDROID_CLAIM_PATH].includes(url.pathname)&&!fromAndroid)return new Response(null,{status:403});
+  if(!fromAndroid)return handleApi(request,env,ctx,url);
+  if(request.method==='OPTIONS')return androidPreflight();
+  try{
+   if(url.pathname===ANDROID_SESSION_PATH)
+    return androidCors(await handleAndroidSession(request,env,promise=>ctx?.waitUntil(promise.catch(()=>{})),takeQuota));
+   if(url.pathname===ANDROID_CLAIM_PATH)return androidCors(await claimAndroidCode(request,env));
+   const identity=await authorizeAndroid(request,env,url);
+   return androidCors(await handleApi(identity.request,env,ctx,url,identity.allowAI));
+  }catch{
+   return androidCors(androidSessionReply({message:'Der Dienst ist gerade nicht erreichbar.'},503));
+  }
+ }
  if(request.method!=='GET'&&request.method!=='HEAD')return new Response('Method not allowed',{status:405});
  const path=url.pathname==='/'?'/index.html':url.pathname;const asset=ASSETS[path];if(!asset)return new Response('Not found',{status:404});
  const headers={'Content-Type':asset.type,'Cache-Control':path==='/sw.js'?'no-store':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'};
