@@ -1,6 +1,6 @@
 import {initMenu, uiIcon} from './navigation.js';
 import {initTestSharing} from './test-sharing.js';
-import {normalize,judgeAnswer,primaryEnglish,learningPool,roundWords,choiceAnswers,localDay,learningStreak,newWord,migrateDatabase,recordAnswer,journeyStatus,usesMastery,masteryPool,newMastery,roundAnswer,masteredCount,advanceMastery} from './learning-core.js';
+import {normalize,judgeAnswer,primaryEnglish,learningPool,roundWords,choiceAnswers,localDay,learningStreak,newWord,migrateDatabase,recordAnswer,journeyStatus,usesMastery,masteryPool,newMastery,roundAnswer,masteredCount,isMasteryConfirmation,advanceMastery} from './learning-core.js';
 import {fetchEducation,fetchImportCards,renderEducation,resetEducation} from './education.js';
 import {renderJourney} from './journey.js';
 import {rewardMoment,mistakeMoment} from './reward-copy.js';
@@ -57,7 +57,7 @@ function renderHome(){renderLanguage();const s=db.settings,active=db.session,mas
  $('rounddetails').textContent=(active?.testName||(s.target==='test'&&test?.name)||s.lesson||'Alle meine Wörter')+' · '+wordCount+(wordCount===1?' Wort':' Wörter');
  $('poolhint').textContent=active
   ?mastery?`${masteredCount(active)} von ${wordCount} geschafft. Dein Stand ist gespeichert.`:`Deine Runde wartet: ${active.results.length} von ${wordCount} beantwortet.`
-  :pool.length?mastery?'Übe den ganzen Test, bis jedes Wort einmal richtig war.':`${pool.length} Wörter bereit. Du übst ${Math.min(pool.length,s.size)} davon.`:'Keine Wörter für diese Auswahl.';
+  :pool.length?mastery?'Jedes Wort kommt nach der ersten richtigen Antwort kurz wieder.':`${pool.length} Wörter bereit. Du übst ${Math.min(pool.length,s.size)} davon.`:'Keine Wörter für diese Auswahl.';
  $('start').textContent=active?'Weiterspielen':mastery?'Test üben':'LET’S PLAY!';
  $('start').disabled=!active&&!pool.length;show('freshround',!!active);show('practiceall',!active&&!mastery&&!pool.length&&!!learningPool(db,{...s,focus:'all'}).length);
  $('modehint').textContent=active?'Für die laufende Runde gewählt.':s.mode==='speak'?'Prüfe den erkannten Text vor dem Abschicken.':'';
@@ -83,8 +83,8 @@ function startRound(ids,mode){
 function current(){const s=db.session;if(!s)return null;const item=s.items[s.index];const savedWord=db.words.find(w=>w.id===item?.id);const w=savedWord&&item.challengeWord?{...savedWord,...item.challengeWord}:savedWord;if(!w)return null;const to=item.from==='en'?'de':'en';return {s,w,item,to,answerLang:to==='en'?(w.language||'en'):'de',expected:to==='en'?primaryEnglish(w.en):w.de,aliases:[...(w.aliases?.[to]||[]),...(s.challenge?[]:db.words.filter(other=>other.id!==w.id&&(other.language||'en')===(w.language||'en')&&normalize(other[item.from])===normalize(w[item.from])).map(other=>to==='en'?primaryEnglish(other.en):other.de)),...(to==='en'?[w.en]:[])]};}
 function renderQuestion(){renderLanguage();stopSpeech();const c=current();if(!c){db.session=null;setScreen('home');renderHome();return;}const {s,w,item,to,answerLang,expected,aliases}=c;const result=roundAnswer(s);$('sessionmode').textContent=modes[s.mode];$('sessiontest').textContent=s.testName?'Test: '+s.testName:'';show('sessiontest',!!s.testName);const progress=$('roundprogress');
  const answered=s.mastery?masteredCount(s):s.results.length;
- $('round').textContent=(s.mastery?answered:s.index+1)+' / '+s.items.length+(s.mastery?' richtig':'');
- progress.max=s.items.length;progress.value=answered;progress.setAttribute('aria-label',s.mastery?'Richtig beantwortete Testwörter':'Fortschritt dieser Runde');$('ask').textContent=to==='en'?'WAS HEISST DAS AUF '+languageName(w.language).toUpperCase()+'?':'WAS HEISST DAS AUF DEUTSCH?';$('question').textContent=w[item.from];$('listen').onclick=()=>speak(w[item.from],item.from==='en'?(w.language||'en'):'de');$('answers').replaceChildren();show('feedback',false);show('next',false);show('wisdom',false);$('wisdom').open=false;
+ $('round').textContent=(s.mastery?answered:s.index+1)+' / '+s.items.length+(s.mastery?' geschafft':'');
+ progress.max=s.items.length;progress.value=answered;progress.setAttribute('aria-label',s.mastery?'Bestätigte Testwörter':'Fortschritt dieser Runde');$('ask').textContent=to==='en'?'WAS HEISST DAS AUF '+languageName(w.language).toUpperCase()+'?':'WAS HEISST DAS AUF DEUTSCH?';$('question').textContent=w[item.from];$('listen').onclick=()=>speak(w[item.from],item.from==='en'?(w.language||'en'):'de');$('answers').replaceChildren();show('feedback',false);show('next',false);show('wisdom',false);$('wisdom').open=false;
  if(s.mode==='choice'){if(!item.choices){
   let candidates=db.words;
   if(s.testId||s.challenge){
@@ -103,9 +103,18 @@ function renderQuestion(){renderLanguage();stopSpeech();const c=current();if(!c)
 }
 function check(answer){const c=current();if(!c||roundAnswer(c.s))return;stopSpeech();const verdict=judgeAnswer(answer,c.expected,c.answerLang,c.aliases);const previousLevel=Math.floor(db.stars/100),previousRank=journeyStatus(db).rank;const earned=recordAnswer(db,db.words.find(w=>w.id===c.w.id)||c.w,verdict.correct);c.s.stars+=earned;const rewardOptions={streak:db.streak,comeback:c.s.results.at(-1)?.correct===false,rankUp:journeyStatus(db).rank!==previousRank?journeyStatus(db).rank:'',levelUp:Math.floor(db.stars/100)>previousLevel};const moment=verdict.correct?rewardMoment(rewardOptions):null;c.s.results.push({cheer:moment?.headline||mistakeMoment(),id:c.w.id,from:c.item.from,answer,expected:c.expected,...verdict});if(c.s.mastery)c.s.mastery.attempts++;persist();renderQuestion();$('feedback').focus({preventScroll:true});$('feedback').scrollIntoView({block:'nearest'});if(moment)celebrate(earned,db.preferences,{...rewardOptions,moment});}
 function wordLinks(container,word,language=db.settings.language){container.replaceChildren();const term=primaryEnglish(word).replace(/^to\s+/i,'').split(/\s*[;|]\s*/)[0].trim();if(!term){container.append(el('p','Gib zuerst ein Wort ein.','hint'));return;}for(const [label,base] of [['Wörterbuch (Wiktionary)','https://en.wiktionary.org/wiki/Special:Search?search='],[(language==='fr'?'Französische':'Englische')+' Wikipedia','https://'+language+'.wikipedia.org/wiki/Special:Search?search=']]){const a=el('a',label);a.href=base+encodeURIComponent(term);a.target='_blank';a.rel='noopener noreferrer';container.append(a);}}
-function renderFeedback(result,c){$('wisdom').querySelector('h2').textContent=c.w.language==='fr'?'Plus qu’un mot.':'More than a word.';const box=$('feedback');box.replaceChildren(el('strong',result.correct?(result.cheer||'Sitzt!'):(result.cheer||'Noch nicht ganz.')));box.classList.toggle('wrong',!result.correct);box.append(el('p',result.correct?(result.variant?'Andere Schreibweise erkannt. Deine britische Zielform: '+c.expected:'Gut gemerkt.'): 'Die Antwort lautet: '+c.expected));if(c.s.mastery&&!result.correct)box.append(el('p','Dieses Wort kommt noch einmal dran.'));
+function renderFeedback(result,c){
+ $('wisdom').querySelector('h2').textContent=c.w.language==='fr'?'Plus qu’un mot.':'More than a word.';
+ const box=$('feedback');
+ box.replaceChildren(el('strong',result.correct?(result.cheer||'Sitzt!'):(result.cheer||'Noch nicht ganz.')));
+ box.classList.toggle('wrong',!result.correct);
+ let message=result.correct?'Gut gemerkt.':'Die Antwort lautet: '+c.expected;
+ if(result.correct&&c.s.mastery)message=isMasteryConfirmation(c.s)?'Wort geschafft.':'Richtig. Dieses Wort kommt gleich wieder.';
+ if(result.variant)message+=' Britische Schreibweise: '+c.expected+'.';
+ box.append(el('p',message));
+ if(c.s.mastery&&!result.correct)box.append(el('p','Dieses Wort kommt gleich wieder.'));
  show('feedback');show('next');const finished=c.s.mastery?masteredCount(c.s)===c.s.items.length:c.s.index===c.s.items.length-1;
- $('next').textContent=finished?(c.s.mastery?'Test abschließen':'Runde abschließen'):c.s.mastery&&c.s.mastery.pending.length===1?'Noch einmal versuchen':'Nächstes Wort';const info=c.w.language==='fr'?null:wisdom[normalize(primaryEnglish(c.w.en)).replace(/^to /,'')];wordLinks($('learnlinks'),c.w.en,c.w.language||'en');show('wisdom');show('wisdomtip',!!info);show('wisdomexample',!!info);$('wisdomcontext').textContent=c.w.context||'';show('wisdomcontext',!!c.w.context);show('wisdomlisten',!!info);if(info){$('wisdomtip').textContent=info[1];$('wisdomexample').textContent=info[2];$('wisdomlisten').onclick=()=>speak(info[2],'en');show('wisdom');}showWordEducation(c);}
+ $('next').textContent=finished?(c.s.mastery?'Test abschließen':'Runde abschließen'):c.s.mastery&&c.s.mastery.pending.length===1?'Noch einmal aus dem Kopf':'Nächstes Wort';const info=c.w.language==='fr'?null:wisdom[normalize(primaryEnglish(c.w.en)).replace(/^to /,'')];wordLinks($('learnlinks'),c.w.en,c.w.language||'en');show('wisdom');show('wisdomtip',!!info);show('wisdomexample',!!info);$('wisdomcontext').textContent=c.w.context||'';show('wisdomcontext',!!c.w.context);show('wisdomlisten',!!info);if(info){$('wisdomtip').textContent=info[1];$('wisdomexample').textContent=info[2];$('wisdomlisten').onclick=()=>speak(info[2],'en');show('wisdom');}showWordEducation(c);}
 $('next').onclick=()=>{
  const s=db.session;
  if(!s||!roundAnswer(s))return;
@@ -120,10 +129,10 @@ $('next').onclick=()=>{
  const gained=journeyStatus(db,s.language||'en').distance-(s.journeyStart||0);
  $('summaryjourney').textContent=gained>0?'+'+gained+(gained===1?' Lernschritt · Reise ansehen':' Lernschritte · Reise ansehen'):'Meine Reise ansehen';
  const correct=s.mastery?s.items.length:s.results.filter(r=>r.correct).length;
- const perfect=s.mastery?s.mastery.attempts===s.items.length:correct===s.items.length;
+ const perfect=s.mastery?s.mastery.mistakes===0:correct===s.items.length;
  $('summarytitle').textContent=s.mastery?'ALLE WÖRTER GESCHAFFT!':perfect?'PERFECT RUN!':correct>=s.items.length/2?'STARK GESPIELT!':'RUNDE GESCHAFFT!';
  $('summarytext').textContent=s.mastery
-  ?`${correct} von ${s.items.length} Testwörtern richtig · ${s.mastery.attempts} Antworten · ${s.stars} Lernpunkte.`
+  ?`${correct} von ${s.items.length} Testwörtern geschafft · ${s.mastery.attempts} Antworten · ${s.stars} Lernpunkte.`
   :`${correct} von ${s.items.length} richtig · ${s.stars} Lernpunkte. ${perfect?'Zeit für eine Pause oder die nächste Runde.':'Schwierige Wörter kommen früher wieder.'}`;
  $('summarymistakes').replaceChildren(...s.results.filter(r=>!r.correct).map(r=>el('p',(db.words.find(w=>w.id===r.id)?.[r.from]||'')+' → '+r.expected)));
  show('retrymistakes',correct<s.items.length);show('sharechallenge',!s.mastery);show('challengecomparison',!!s.challenge);

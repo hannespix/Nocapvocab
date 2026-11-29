@@ -1,42 +1,81 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {judgeAnswer,newDatabase,newWord,migrateDatabase,roundWords,parsePairs,recordAnswer,addPairs,localDay,masteryPool,newMastery,masteredCount,advanceMastery} from '../public/learning-core.js';
 
-test('whole-test practice ignores length and topic filters and preserves retries after saving',()=>{
- const db=newDatabase();
- const testWords=Array.from({length:1000},(_,i)=>newWord('word '+i,'Wort '+i));
- db.words.push(...testWords);
- db.tests=[{id:'test',name:'General vocabulary',language:'en',wordIds:testWords.map(w=>w.id)}];
- Object.assign(db.settings,{target:'test',testId:'test',size:5,topic:'Schule',focus:'difficult'});
- assert.deepEqual(masteryPool(db).map(w=>w.id),testWords.map(w=>w.id));
+function answerMastery(session,correct,random=()=>0){
+ session.results.push({id:session.items[session.index].id,correct});
+ session.mastery.attempts++;
+ return advanceMastery(session,random);
+}
 
- const items=testWords.map(w=>({id:w.id,from:'de'}));
- db.session={items,index:0,results:[],mastery:newMastery(items),testId:'test',mode:'type'};
- function answer(session,correct){
-  session.results.push({id:session.items[session.index].id,correct});
-  session.mastery.attempts++;
+test('a correct word returns after either two or three other cards and counts after confirmation',()=>{
+ for(const [random,gap] of [[()=>0,2],[()=>.9,3]]){
+  const items=Array.from({length:8},(_,index)=>({id:String(index)}));
+  const session={items,index:0,results:[],mastery:newMastery(items)};
+  const order=[];
+  do{
+   order.push(session.index);
+   if(order.length<=2)assert.equal(masteredCount(session),0);
+   assert.ok(order.length<=items.length*2);
+  }while(answerMastery(session,true,random));
+  assert.equal(order.indexOf(0,1),gap+1);
+  assert.equal(session.mastery.attempts,items.length*2);
+  assert.equal(masteredCount(session),items.length);
  }
- answer(db.session,false);
- let {session}=migrateDatabase(JSON.parse(JSON.stringify(db)));
+});
+
+test('a large test preserves an upcoming confirmation and requires another correct answer after a miss',()=>{
+ const db=newDatabase();
+ const words=Array.from({length:1000},(_,i)=>newWord('word '+i,'Wort '+i));
+ db.words.push(...words);
+ db.tests=[{id:'test',name:'General vocabulary',language:'en',wordIds:words.map(w=>w.id)}];
+ Object.assign(db.settings,{target:'test',testId:'test',size:5,topic:'Schule',focus:'difficult'});
+ assert.deepEqual(masteryPool(db).map(w=>w.id),words.map(w=>w.id));
+ const items=words.map(w=>({id:w.id,from:'de'}));
+ db.session={items,index:0,results:[],mastery:newMastery(items),testId:'test',mode:'type'};
+ answerMastery(db.session,true);
+ const {session}=migrateDatabase(JSON.parse(JSON.stringify(db)));
+ assert.deepEqual(session.mastery.reviews,{0:{at:4,confirm:true}});
  assert.equal(session.mode,'type');
  assert.equal(session.items.length,1000);
  assert.equal(masteredCount(session),0);
- assert.equal(advanceMastery(session),true);
  assert.equal(session.index,1);
- assert.equal(session.mastery.pending.at(-1),0);
-
- for(let i=1;i<items.length;i++){
-  assert.equal(session.index,i);
-  answer(session,true);
-  assert.equal(advanceMastery(session),true);
- }
+ answerMastery(session,true);
+ answerMastery(session,true);
  assert.equal(session.index,0);
- assert.equal(masteredCount(session),999);
- answer(session,false);
- assert.equal(advanceMastery(session),true);
- answer(session,true);
+ answerMastery(session,false);
+ assert.equal(session.mastery.reviews[0].confirm,false);
+ while(session.mastery.pending.length){
+  assert.ok(session.mastery.attempts<2002);
+  answerMastery(session,true);
+ }
  assert.equal(masteredCount(session),1000);
- assert.equal(advanceMastery(session),false);
- assert.equal(session.mastery.attempts,1002);
+ assert.equal(session.mastery.attempts,2002);
+ assert.equal(session.mastery.mistakes,1);
+});
+
+test('one- and two-word tests complete without filler cards or repeating the same card when an alternative is available',()=>{
+ for(const size of [1,2]){
+  const items=Array.from({length:size},(_,index)=>({id:String(index)}));
+  const session={items,index:0,results:[],mastery:newMastery(items)};
+  const order=[];
+  do{
+   order.push(session.index);
+   assert.ok(order.length<=size*2);
+  }while(answerMastery(session,true));
+  assert.deepEqual(order,size===1?[0,0]:[0,1,0,1]);
+ }
+});
+
+test('restoring an old in-progress test keeps its already completed words',()=>{
+ const db=newDatabase();
+ const items=db.words.slice(0,3).map(word=>({id:word.id,from:'en'}));
+ db.session={items,index:1,results:[],mastery:{pending:[1,2],attempts:2},testId:'test',mode:'type'};
+ const {session}=migrateDatabase(db);
+ assert.equal(masteredCount(session),1);
+ assert.equal(session.mastery.mistakes,1);
+ assert.ok(answerMastery(session,true));
+ assert.equal(session.index,2);
+ assert.equal(session.mastery.reviews[1].confirm,true);
 });
 test('British and US spelling is accepted, including phrases and verb forms',()=>{for(const [a,b] of [['color','colour'],['neighbors','neighbours'],['to practice','to practise'],['a colorful center','a colourful centre'],['travelling','traveling'],['organized','organised']])assert.equal(judgeAnswer(a,b).correct,true,a);assert.equal(judgeAnswer('color','colour').variant,true);});
 test('wrong answers are not accepted by broad spelling guesses',()=>{for(const [a,b] of [['rise','rice'],['neighbor','neighbours'],['quiet','quite'],['house','mouse'],['','colour']])assert.equal(judgeAnswer(a,b).correct,false,a);assert.equal(judgeAnswer('flat','apartment','en',['flat']).correct,true);});

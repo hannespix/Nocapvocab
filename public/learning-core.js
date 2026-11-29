@@ -51,21 +51,47 @@ export function usesMastery(settings){return settings.target==='test'&&settings.
 export function masteryPool(db,settings=db.settings){
  return learningPool(db,{...settings,topic:'',focus:'all'});
 }
-export function newMastery(items){return {pending:items.map((_,index)=>index),attempts:0};}
-export function roundAnswer(session){return session.results[session.mastery?0:session.index];}
-export function masteredCount(session){
- return session.items.length-session.mastery.pending.length+Number(roundAnswer(session)?.correct===true);
+export function newMastery(items){
+ return {pending:items.map((_,index)=>index),reviews:{},attempts:0,mistakes:0};
 }
-export function advanceMastery(session){
+export function roundAnswer(session){return session.results[session.mastery?0:session.index];}
+export function isMasteryConfirmation(session){
+ return session.mastery.reviews[session.index]?.confirm===true;
+}
+export function masteredCount(session){
+ return session.items.length-session.mastery.pending.length+
+  Number(roundAnswer(session)?.correct===true&&isMasteryConfirmation(session));
+}
+export function advanceMastery(session,random=Math.random){
  const result=roundAnswer(session);
  if(!result)return false;
- const {pending}=session.mastery;
+ const mastery=session.mastery;
+ const {pending,reviews,attempts}=mastery;
  const current=pending.shift();
+ const completed=result.correct&&isMasteryConfirmation(session);
+ if(!result.correct)mastery.mistakes++;
  delete session.items[current].choices;
- if(!result.correct)pending.push(current);
+ delete reviews[current];
  session.results.length=0;
- session.index=pending[0]??current;
- return pending.length>0;
+ if(!completed){
+  const occupied=new Set(Object.values(reviews).map(review=>review.at));
+  // The next question is attempt + 1. Leave two or three questions between reviews.
+  const sooner=attempts+3,later=attempts+4;
+  let at=random()<.5?sooner:later;
+  if(occupied.has(at))at=at===sooner?later:sooner;
+  reviews[current]={at,confirm:result.correct};
+  pending.push(current);
+ }
+ if(!pending.length)return false;
+ const scheduled=Object.keys(reviews).map(Number).sort((a,b)=>reviews[a].at-reviews[b].at);
+ const earliest=scheduled[0];
+ // Fill the gap with new cards. When only reviews remain, use the earliest other card.
+ const next=reviews[earliest]?.at<=attempts+1?earliest:
+  (pending.find(index=>!reviews[index])??scheduled.find(index=>index!==current)??earliest);
+ pending.splice(pending.indexOf(next),1);
+ pending.unshift(next);
+ session.index=next;
+ return true;
 }
 export function roundWords(words,settings,now=Date.now(),random=Math.random){
  const pool=filterWords(words,settings,now).map(w=>({w,r:random()})).sort((a,b)=>(a.w.due||0)-(b.w.due||0)||a.r-b.r).map(x=>x.w);
@@ -117,13 +143,21 @@ export function migrateDatabase(input){
   if(items.length>(s.mastery?words.length:20)||!items.every(i=>i&&ids.has(i.id)&&['en','de'].includes(i.from)))return null;
   let index=Math.min(count(s.index),results.length,items.length-1),mastery=null;
   if(s.mastery){
-   const {pending,attempts}=s.mastery;
+   const {pending,attempts,reviews}=s.mastery;
    if(s.challenge||!s.testId||new Set(items.map(i=>i.id)).size!==items.length||
       !Array.isArray(pending)||!pending.length||pending.length>items.length||new Set(pending).size!==pending.length||
       !pending.every(i=>Number.isInteger(i)&&i>=0&&i<items.length))return null;
    index=pending[0];
    if(results.length>1||!results.every(r=>r?.id===items[index].id&&typeof r.correct==='boolean'))return null;
-   mastery={pending,attempts:Math.max(count(attempts),items.length-pending.length+results.length)};
+   const answered=Math.max(count(attempts),items.length-pending.length+results.length);
+   const due=Object.fromEntries(pending.flatMap(i=>{
+    const entry=reviews?.[i];
+    return Number.isInteger(entry?.at)&&entry.at>0&&entry.at<=answered+4
+     ?[[i,{at:entry.at,confirm:entry.confirm===true}]]:[];
+   }));
+   const mistakes=reviews?count(s.mastery.mistakes,answered):
+    answered-(items.length-pending.length+results.length);
+   mastery={pending,reviews:due,attempts:answered,mistakes};
   }else if(results.length>items.length||!results.every((r,i)=>r?.id===items[i].id&&typeof r.correct==='boolean'))return null;
   return {language:s.language==='fr'?'fr':(words.find(w=>w.id===items[0].id)?.language||'en'),journeyStart:count(s.journeyStart),challenge:cleanSessionChallenge(s.challenge),testId:typeof s.testId==='string'?s.testId:'',testName:typeof s.testName==='string'?s.testName.slice(0,100):'',items,results,index,lesson:typeof s.lesson==='string'?s.lesson:'',mode:['choice','type','speak'].includes(s.mode)?s.mode:'choice',stars:count(s.stars),...(mastery?{mastery}:{})};
  };
