@@ -1,7 +1,7 @@
 import {journeyStatus} from './learning-core.js';
 const NS='http://www.w3.org/2000/svg';
 const routes={en:{title:'British Adventure',stops:['London · Big Ben','Bath · Römische Bäder','Stonehenge','Liverpool · Royal Albert Dock','Edinburgh Castle']},fr:{title:'Bonjour, aventure!',stops:['Paris · Eiffelturm','Mont-Saint-Michel','Bordeaux · Place de la Bourse','Lyon · Fourvière','Nice · Promenade']}};
-const characters=[['owl','Lumi','Eule'],['fox','Flux','Fuchs'],['bot','Byte','Bot']];
+const characters=[['capybara','Lumi','Capybara'],['fox','Flux','Fuchs'],['bot','Byte','Bot']];
 let frame;
 export function renderJourney(db,onAvatar,{from=null}={}){
  cancelAnimationFrame(frame);const language=db.settings.language,route=routes[language],state=journeyStatus(db,language),svg=document.getElementById('travelmap'),scene=document.getElementById('journeyscene');
@@ -33,7 +33,12 @@ export function renderJourney(db,onAvatar,{from=null}={}){
   const select=()=>{document.getElementById('journeygoal').textContent=route.stops[i];document.getElementById('journeygoalsteps').textContent=reached?'Checkpoint erreicht!':Math.max(0,(i+1)*20-state.position)+' Schritte bis hierher';};g.addEventListener('click',select);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select();}});
   const item=document.createElement('li');item.className=reached?'reached':next?'next-stop':'';const a=document.createElement('strong');a.textContent=route.stops[i];const b=document.createElement('span');b.textContent=reached?'Checkpoint erreicht':`${(i+1)*20} Lernschritte`;item.append(a,b);list.append(item);
  }
- const marker=node('g',{class:'travel-rider'});node('ellipse',{cx:0,cy:7,rx:42,ry:13,fill:'#5bf5ff',opacity:.45,filter:'url(#routeGlow)'},marker);const floating=node('g',{class:'rider-hover'},marker),avatarIndex=Math.max(0,characters.findIndex(([id])=>id===db.journey.avatar));const crop=node('svg',{x:-62,y:-192,width:124,height:248,viewBox:'0 0 512 1024',overflow:'hidden','aria-hidden':'true'},floating);node('image',{href:'/journey-crew.webp',x:-512*avatarIndex,y:0,width:1536,height:1024},crop);
+ const marker=node('g',{class:'travel-rider'});node('ellipse',{cx:0,cy:7,rx:42,ry:13,fill:'#5bf5ff',opacity:.45,filter:'url(#routeGlow)'},marker);const floating=node('g',{class:'rider-hover'},marker),avatarIndex=Math.max(0,characters.findIndex(([id])=>id===db.journey.avatar));if(avatarIndex===0){
+  node('image',{href:'/capybara.webp',x:-55,y:-72,width:110,height:80,'aria-hidden':'true'},floating);
+ }else{
+  const crop=node('svg',{x:-62,y:-192,width:124,height:248,viewBox:'0 0 512 1024',overflow:'hidden','aria-hidden':'true'},floating);
+  node('image',{href:'/journey-crew.webp',x:-512*avatarIndex,y:0,width:1536,height:1024},crop);
+ }
  const place=position=>{const p=track.getPointAtLength(length*position/100);marker.setAttribute('transform',`translate(${p.x} ${p.y-4})`);visited.setAttribute('stroke-dashoffset',length*(1-position/100));};
  const origin=from===null||from>state.distance?state.position:from%100,delta=from===null?0:state.distance-from;
  if(!motion||delta<=0){place(state.position);return;}
