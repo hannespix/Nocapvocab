@@ -52,7 +52,7 @@
 
 /* Compact navigation: one drawer, with settings one level deeper. */
 [hidden]{display:none!important}
-.app-header{position:sticky;top:0;z-index:20;min-height:72px;height:auto;background:#101022f5;backdrop-filter:blur(16px);padding-top:env(safe-area-inset-top);flex-wrap:nowrap}
+.app-header{max-width:none;margin-inline:0;padding-left:max(24px,calc((100% - 1120px)/2),env(safe-area-inset-left));padding-right:max(24px,calc((100% - 1120px)/2),env(safe-area-inset-right));position:sticky;top:0;z-index:20;min-height:72px;height:auto;background:#101022f5;backdrop-filter:blur(16px);padding-top:env(safe-area-inset-top);flex-wrap:nowrap}
 .header-tools{display:flex;align-items:center;gap:12px;width:auto}
 .header-language{font-size:14px;color:var(--muted);font-weight:600}
 .menu-trigger{display:flex;align-items:center;gap:8px;min-height:48px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#24213e;font-weight:600}
@@ -92,7 +92,7 @@ main{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
 #next{top:calc(80px + env(safe-area-inset-top))}.exercise{scroll-margin-top:90px}
 .toast{bottom:calc(20px + env(safe-area-inset-bottom))}
 @media(max-width:600px){
- .app-header{min-height:64px;padding-bottom:8px;padding-top:calc(8px + env(safe-area-inset-top));gap:8px}.wordmark{font-size:23px;padding:0;gap:5px}.wordmark img{width:32px;height:32px}.header-tools{gap:8px;flex-shrink:0;width:auto}.menu-trigger{padding:10px;min-width:46px}.menu-trigger>span{display:none}
+ .app-header{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right));min-height:64px;padding-bottom:8px;padding-top:calc(8px + env(safe-area-inset-top));gap:8px}.wordmark{font-size:23px;padding:0;gap:5px}.wordmark img{width:32px;height:32px}.header-tools{gap:8px;flex-shrink:0;width:auto}.menu-trigger{padding:10px;min-width:46px}.menu-trigger>span{display:none}
  main{padding-top:8px}.arcade-hero{min-height:190px;padding:10px 4px;grid-template-columns:1.25fr 1fr;gap:0}.hero-copy h1{font-size:52px}.hero-copy h1 span{display:block;margin-left:0;margin-top:7px}.hero-copy>p{font-size:14px;margin-top:14px}.arcade-tag{font-size:10px;padding:4px 6px;margin-bottom:14px;letter-spacing:.04em}.hero-score{font-size:12px;gap:5px;margin-top:12px}.hero-score .icon{display:none}.hero-score strong{font-size:18px}
  .mascot-stage{height:175px}.arcade-mascot{width:175px;height:175px}.orbit{width:150px;height:150px}.orbit-two{width:185px;height:185px}.chip-one{font-size:12px;right:4px;top:6px}.chip-two{display:none}.mascot-shadow{width:100px;bottom:4px}
  .play-card{padding:20px;border-radius:18px}.play-card h2{font-size:26px}.play-card #start{min-height:54px;font-size:22px}.play-card .hint{font-size:14px}.section-heading{margin:24px 0;gap:12px}.section-heading h1{font-size:34px}.section-heading>.icon-button{flex-shrink:0}
