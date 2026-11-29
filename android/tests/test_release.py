@@ -37,6 +37,19 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(play.PublishError):play.publish(session,bundle.name,100101,'completed')
         self.assertEqual(len(session.calls),3)
         self.assertFalse(any(':commit' in url for _,url,_ in session.calls))
+    def test_disabled_api_reports_stage_without_leaking_google_details(self):
+        response = Response({'error': {
+            'message': 'Private details for owner@example.com',
+            'details': [{'reason': 'SERVICE_DISABLED', 'metadata': {'consumer': 'private-project'}}],
+        }}, status=403)
+        session = Session([response])
+        with self.assertRaises(play.PublishError) as failure:
+            play.publish(session, 'unused.aab', 100101, 'completed')
+        message = str(failure.exception)
+        self.assertIn('create edit failed (HTTP 403)', message)
+        self.assertIn('Enable Google Play Developer API', message)
+        self.assertNotIn('owner@example.com', message)
+        self.assertNotIn('private-project', message)
     def test_mismatching_bundle_version_never_commits(self):
         session=Session([Response({'id':'test'}),Response({'tracks':[]}),Response({'versionCode':2})])
         with tempfile.NamedTemporaryFile(suffix='.aab') as bundle:

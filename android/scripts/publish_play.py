@@ -24,26 +24,44 @@ def ensure_newer(code, tracks):
     existing = [int(v) for t in tracks.get('tracks',[]) for r in t.get('releases',[]) for v in r.get('versionCodes',[])]
     if existing and int(code) <= max(existing): raise PublishError('Version is not newer than the published tracks; start a new workflow run.')
 
-def checked(session, method, url, **kwargs):
+def failure_hint(response):
+    # Google may include project IDs, email addresses and console URLs.
+    # Match known error identifiers and only print our own fixed messages.
+    try:
+        error = response.json()['error']
+        details = error.get('details', []) + error.get('errors', [])
+        reasons = {item.get('reason') for item in details if isinstance(item, dict)}
+    except (KeyError, TypeError, ValueError, AttributeError):
+        reasons = set()
+    if reasons & {'SERVICE_DISABLED', 'accessNotConfigured'}:
+        return 'Enable Google Play Developer API in the service account’s Cloud project.'
+    if reasons & {'ACCESS_TOKEN_SCOPE_INSUFFICIENT', 'insufficientPermissions'}:
+        return 'Check the Android Publisher OAuth scope and Play Console permissions.'
+    if response.status_code == 403:
+        return 'Check the service account’s Play Console access to de.pix.nocapvocab and testing releases.'
+    return 'Check the app setup, publishing permissions and signing.'
+
+
+def checked(session, method, url, *, stage, **kwargs):
     response = session.request(method, url, timeout=180, **kwargs)
     if not response.ok:
-        # Do not log response bodies: API errors can include credential/account details.
-        raise PublishError(f'Google Play {method} failed (HTTP {response.status_code}); verify app setup, permissions and signing.')
+        raise PublishError(f'Google Play {stage} failed (HTTP {response.status_code}). {failure_hint(response)}')
     return response.json() if response.content else {}
 
 def publish(session, bundle, code, status):
-    edit = checked(session, 'POST', BASE+'/edits', json={})['id']
+    edit = checked(session, 'POST', BASE+'/edits', stage='create edit', json={})['id']
     endpoint = BASE+'/edits/'+quote(str(edit),safe='')
     # All changes remain in one uncommitted edit until upload + track validation succeed.
-    tracks = checked(session,'GET',endpoint+'/tracks')
+    tracks = checked(session, 'GET', endpoint+'/tracks', stage='list tracks')
     ensure_newer(code,tracks)
     with open(bundle,'rb') as data:
         result = checked(session,'POST',UPLOAD+'/edits/'+quote(str(edit),safe='')+'/bundles',
-            params={'uploadType':'media'},headers={'Content-Type':'application/octet-stream'},data=data)
+            stage='upload bundle', params={'uploadType':'media'},
+            headers={'Content-Type':'application/octet-stream'}, data=data)
     if int(result['versionCode']) != int(code): raise PublishError('Bundle version does not match CI version')
-    checked(session,'PUT',endpoint+'/tracks/internal',json=release_body(code,status))
-    checked(session,'POST',endpoint+':validate')
-    checked(session,'POST',endpoint+':commit')
+    checked(session, 'PUT', endpoint+'/tracks/internal', stage='update internal track', json=release_body(code,status))
+    checked(session, 'POST', endpoint+':validate', stage='validate edit')
+    checked(session, 'POST', endpoint+':commit', stage='commit edit')
     return code
 
 def main(bundle):
