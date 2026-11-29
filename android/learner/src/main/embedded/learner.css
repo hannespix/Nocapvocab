@@ -1,0 +1,24 @@
+/* This edition only exposes activities that work on the device. */
+[data-import-method="photo"],
+[data-import-method="file"],
+.import-methods,
+#analyzetext,
+#signinbox,
+#accountbutton,
+[data-menu-action="accountbutton"],
+#sharetest,
+#sharedtests,
+#sharelast,
+#sharechallenge,
+.challenge-promo,
+.extra-sources,
+.word-more,
+#enrichword,
+#educationstatus,
+#export,
+label:has(#restore),
+.method-picker label:has(input[value="speak"]),
+#listen,
+#wisdomlisten {
+  display: none !important;
+}

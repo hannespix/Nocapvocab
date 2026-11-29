@@ -1,0 +1,68 @@
+plugins { id 'com.android.application' }
+
+def signingValues = ['NCV_KEYSTORE', 'NCV_STORE_PASSWORD', 'NCV_KEY_ALIAS', 'NCV_KEY_PASSWORD']
+def hasReleaseKey = signingValues.every { System.getenv(it) }
+def learnerAssets = layout.buildDirectory.dir('generated/learnerAssets')
+
+android {
+    namespace 'de.pix.nocapvocab.lernen'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'de.pix.nocapvocab.lernen'
+        minSdk 24
+        targetSdk 36
+        versionCode Integer.parseInt(System.getenv('NCV_VERSION_CODE') ?: '1')
+        versionName System.getenv('NCV_VERSION_NAME') ?: '1.0.0'
+    }
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(System.getenv('NCV_KEYSTORE'))
+                storePassword System.getenv('NCV_STORE_PASSWORD')
+                keyAlias System.getenv('NCV_KEY_ALIAS')
+                keyPassword System.getenv('NCV_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (hasReleaseKey) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir(learnerAssets)
+    sourceSets.main.res.srcDir(rootProject.file('app/src/main/res'))
+}
+
+tasks.register('copyLearnerAssets', Sync) {
+    into learnerAssets
+    from('src/main/embedded')
+    from(rootProject.file('../public')) {
+        exclude '.well-known/**', 'sw.js', 'android/**', '*.zip'
+        filesMatching('index.html') {
+            filter { line ->
+                line.replace('</head>', '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; connect-src \'self\'; object-src \'none\'; frame-src \'none\'; form-action \'none\'; base-uri \'none\'"><link rel="stylesheet" href="learner.css"></head>')
+                    .replace('<html lang="de">', '<html lang="de" class="learner">')
+                    .replace('Tests & Challenges', 'Vokabeltests')
+                    .replace('Reise &amp; Challenge', 'Deine Reise')
+                    .replace('Neue Wörter laden.', 'Wortliste einfügen.')
+            }
+        }
+        filesMatching('photo-import.js') {
+            filter { line -> line.replace("let mode = 'photo',", "let mode = 'text',") }
+        }
+        filesMatching('app.js') {
+            filter { line ->
+                if (line.startsWith("if('serviceWorker'")) return ''
+                if (line.contains('Für zusätzliche KI-Erklärungen und Verbformen bitte anmelden')) return ' if(!store.user)return;'
+                return line.replace("\$('worddetails').open=!!w;", "\$('worddetails').open=true;")
+                    .replace('Mit Anmeldung ergänzt die KI dein Wort. Ohne Anmeldung kannst du die Übersetzung unter Details eintragen.', 'Gib das Wort und seine deutsche Übersetzung ein.')
+            }
+        }
+    }
+}
+
+tasks.named('preBuild').configure { dependsOn('copyLearnerAssets') }

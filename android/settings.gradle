@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = 'NoCapVocab'
-include ':app'
+include ':app', ':learner'
