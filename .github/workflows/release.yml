@@ -42,15 +42,6 @@ jobs:
           chmod +x gradlew
       - name: Set increasing version
         run: python scripts/ci_prepare.py version
-      - name: Prepare release signing on main
-        id: signing
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          NCV_KEYSTORE_BASE64: ${{ secrets.NCV_KEYSTORE_BASE64 }}
-          NCV_STORE_PASSWORD: ${{ secrets.NCV_STORE_PASSWORD }}
-          NCV_KEY_ALIAS: ${{ secrets.NCV_KEY_ALIAS }}
-          NCV_KEY_PASSWORD: ${{ secrets.NCV_KEY_PASSWORD }}
-        run: python scripts/ci_prepare.py signing
       - name: Build and check test APK
         run: ./gradlew --no-daemon --console=plain lintDebug testDebugUnitTest assembleDebug
       - name: Save installable test APK
@@ -60,6 +51,30 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Enable hardware acceleration for Android emulator
+        run: |
+          test -c /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Check Android cold start with Chrome
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis_playstore
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          script: bash android/scripts/check-startup.sh android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Prepare release signing on main
+        id: signing
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          NCV_KEYSTORE_BASE64: ${{ secrets.NCV_KEYSTORE_BASE64 }}
+          NCV_STORE_PASSWORD: ${{ secrets.NCV_STORE_PASSWORD }}
+          NCV_KEY_ALIAS: ${{ secrets.NCV_KEY_ALIAS }}
+          NCV_KEY_PASSWORD: ${{ secrets.NCV_KEY_PASSWORD }}
+        run: python scripts/ci_prepare.py signing
       - name: Build unsigned bundle for initial Play setup
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.signing.outputs.ready == 'false'
         run: ./gradlew --no-daemon --console=plain lintRelease bundleRelease
