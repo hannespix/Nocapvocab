@@ -18,9 +18,7 @@ adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.L
 
 for attempt in {1..8}; do
     ui=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null || true)
-    if grep -Fq 'Lernrunde einstellen' <<< "$ui"; then
-        window=$(adb shell dumpsys window windows)
-        grep -F 'mCurrentFocus=' <<< "$window" | grep -F "$app/"
+    if grep -Fq 'Lernrunde einstellen' <<< "$ui" && grep -Fq "package=\"$app\"" <<< "$ui"; then
         crashes=$(adb logcat -b crash -d)
         if grep -Fq "Process: $app," <<< "$crashes"; then
             adb logcat -b crash -d -t 100
@@ -34,5 +32,5 @@ done
 echo 'The offline learning screen did not become available.'
 adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
 adb logcat -b crash -d -t 100 || true
-printf '%s\n' "$ui" | cut -c1-1500
+printf '%s\n' "$ui" | cut -c1-2500
 exit 1
