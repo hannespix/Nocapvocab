@@ -1,5 +1,43 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {judgeAnswer,newDatabase,newWord,migrateDatabase,roundWords,parsePairs,recordAnswer,addPairs,localDay} from '../public/learning-core.js';
+import {judgeAnswer,newDatabase,newWord,migrateDatabase,roundWords,parsePairs,recordAnswer,addPairs,localDay,masteryPool,newMastery,masteredCount,advanceMastery} from '../public/learning-core.js';
+
+test('whole-test practice ignores length and topic filters and preserves retries after saving',()=>{
+ const db=newDatabase();
+ const testWords=Array.from({length:1000},(_,i)=>newWord('word '+i,'Wort '+i));
+ db.words.push(...testWords);
+ db.tests=[{id:'test',name:'General vocabulary',language:'en',wordIds:testWords.map(w=>w.id)}];
+ Object.assign(db.settings,{target:'test',testId:'test',size:5,topic:'Schule',focus:'difficult'});
+ assert.deepEqual(masteryPool(db).map(w=>w.id),testWords.map(w=>w.id));
+
+ const items=testWords.map(w=>({id:w.id,from:'de'}));
+ db.session={items,index:0,results:[],mastery:newMastery(items),testId:'test',mode:'type'};
+ function answer(session,correct){
+  session.results.push({id:session.items[session.index].id,correct});
+  session.mastery.attempts++;
+ }
+ answer(db.session,false);
+ let {session}=migrateDatabase(JSON.parse(JSON.stringify(db)));
+ assert.equal(session.mode,'type');
+ assert.equal(session.items.length,1000);
+ assert.equal(masteredCount(session),0);
+ assert.equal(advanceMastery(session),true);
+ assert.equal(session.index,1);
+ assert.equal(session.mastery.pending.at(-1),0);
+
+ for(let i=1;i<items.length;i++){
+  assert.equal(session.index,i);
+  answer(session,true);
+  assert.equal(advanceMastery(session),true);
+ }
+ assert.equal(session.index,0);
+ assert.equal(masteredCount(session),999);
+ answer(session,false);
+ assert.equal(advanceMastery(session),true);
+ answer(session,true);
+ assert.equal(masteredCount(session),1000);
+ assert.equal(advanceMastery(session),false);
+ assert.equal(session.mastery.attempts,1002);
+});
 test('British and US spelling is accepted, including phrases and verb forms',()=>{for(const [a,b] of [['color','colour'],['neighbors','neighbours'],['to practice','to practise'],['a colorful center','a colourful centre'],['travelling','traveling'],['organized','organised']])assert.equal(judgeAnswer(a,b).correct,true,a);assert.equal(judgeAnswer('color','colour').variant,true);});
 test('wrong answers are not accepted by broad spelling guesses',()=>{for(const [a,b] of [['rise','rice'],['neighbor','neighbours'],['quiet','quite'],['house','mouse'],['','colour']])assert.equal(judgeAnswer(a,b).correct,false,a);assert.equal(judgeAnswer('flat','apartment','en',['flat']).correct,true);});
 test('German alternative meanings and punctuation are accepted',()=>{assert.equal(judgeAnswer('Die Reise!','Reise; Fahrt','de').correct,true);assert.equal(judgeAnswer('schön','hübsch, schön','de').correct,true);assert.equal(judgeAnswer('beautifull','beautiful').correct,false);});

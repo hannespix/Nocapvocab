@@ -23,7 +23,8 @@ test('Android asset-link generator rejects placeholders without writing trust st
 test('install manifest icon dimensions agree with the actual PNG',async()=>{
  const manifest=JSON.parse(await readFile('public/manifest.webmanifest','utf8'));
  for(const icon of manifest.icons.filter(i=>i.type==='image/png')){
-  const png=await readFile('public/'+icon.src);
+  const path=new URL(icon.src,'https://example.test/').pathname;
+  const png=await readFile('public'+path);
   assert.equal(icon.sizes,`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`);
  }
  assert.equal(manifest.name,'NoCapVocab');
