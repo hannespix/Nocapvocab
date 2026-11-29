@@ -8,5 +8,9 @@
     "dev": "node scripts/dev.mjs",
     "qa:preview": "node scripts/qa-preview.mjs",
     "android:links": "node scripts/android-assetlinks.mjs"
+  },
+  "dependencies": {
+    "fflate": "0.8.2",
+    "pdf-lib": "1.17.1"
   }
 }

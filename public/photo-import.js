@@ -1,13 +1,25 @@
 import {parsePairs} from './learning-core.js';
-import {DOCUMENT_TYPES, FILE_SIZE_LIMIT, extensionOf, isTableText, tablePairs} from './import-files.js';
+import {DOCUMENT_TYPES, FILE_SIZE_LIMIT, BULK_FILE_LIMIT, extensionOf, isTableText, tablePairs} from './import-files.js';
+import {isModernOffice, officeSections, pdfSections, textSections} from './bulk-import.js';
 import {matchIndex, pairKey} from './word-management.js';
+
+const PAGE_SIZE = 24;
+const asRows = pairs => pairs.map(([en,de]) => ({en,de,uncertain:false}));
+const wait = (milliseconds, signal) => new Promise((resolve, reject) => {
+  const stop = () => { clearTimeout(timer); reject(signal.reason); };
+  const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, milliseconds);
+  signal.addEventListener('abort', stop, {once:true});
+  if (signal.aborted) stop();
+});
 
 export function initImport({getDB, hasSession}) {
   const $ = id => document.getElementById(id);
   const show = (id, visible) => $(id).classList.toggle('hidden', !visible);
   const tabs = [...document.querySelectorAll('[data-import-method]')];
+  const kinds = [...document.querySelectorAll('[data-photo-kind]')];
   const buttons = ['scan','takephoto','pickphoto','pickdocument','analyzetext','editastext','selectreview','clearreview'];
-  let mode = 'photo', review = null, busy = false, previewUrl = null, selectedPhoto = null;
+  let mode = 'photo', photoKind = 'list', review = null, reviewPage = 0, visibleRows = [];
+  let busy = false, previewUrl = null, selectedPhoto = null, pending = null;
   let source = {type:'text', name:''};
   let generation = 0, abort = null;
 
@@ -17,66 +29,83 @@ export function initImport({getDB, hasSession}) {
   }
 
   function renderMode() {
-    for (const tab of tabs) {
-      tab.classList.toggle('active', tab.dataset.importMethod === mode);
-      tab.setAttribute('aria-pressed', String(tab.dataset.importMethod === mode));
+    for (const [items,key,value] of [[tabs,'importMethod',mode],[kinds,'photoKind',photoKind]]) {
+      for (const item of items) {
+        item.classList.toggle('active', item.dataset[key] === value);
+        item.setAttribute('aria-pressed', String(item.dataset[key] === value));
+      }
     }
+    const learningLanguage = getDB()?.settings.language === 'fr' ? 'französische' : 'englische';
+    $('photointro').textContent = photoKind === 'book'
+      ? 'Fotografiere eine '+learningLanguage+' Buchseite. Die KI schlägt Wörter und Wendungen mit Übersetzung und Beispiel vor.'
+      : 'Fotografiere eine Vokabelliste. Die erkannten Wortpaare kannst du vor dem Speichern korrigieren.';
     show('photoentry', mode === 'photo');
     show('documententry', mode === 'file');
     show('manualentry', mode === 'text' && !review);
   }
 
+  function renderProgress() {
+    show('stopbulk', busy && !!pending);
+    show('resumebulk', !busy && !!pending);
+    show('reviewpartial', !busy && !!pending?.results.size);
+    show('discardbulk', !busy && !!pending);
+  }
+
   function setBusy(value) {
     busy = value;
     for (const id of buttons) $(id).disabled = busy;
-    for (const tab of tabs) tab.disabled = busy;
+    for (const tab of [...tabs, ...kinds]) tab.disabled = busy;
     $('language').disabled = busy || hasSession();
     $('pairs').disabled = busy;
+    renderProgress();
     refreshMatches();
   }
 
   function getPairs() {
-    return review ? review.filter(row => row.check.checked && row.en.value.trim() && row.de.value.trim())
-      .map(row => [row.en.value.trim(), row.de.value.trim(),
-        row.en.value === row.original.en && row.de.value === row.original.de ? row.original.topic : '']) : parsePairs($('pairs').value).pairs;
+    return review ? review.filter(row => row.checked && row.en.trim() && row.de.trim())
+      .map(row => {
+        const unchanged = row.en === row.original.en && row.de === row.original.de;
+        return [row.en.trim(), row.de.trim(), unchanged ? row.original.topic : '',
+          unchanged && source.type === 'book' && !row.original.uncertain ? row.original.note : ''];
+      }) : parsePairs($('pairs').value).pairs;
   }
 
   function refreshMatches() {
     const db = getDB();
     if (!db) return;
+    if (mode === 'photo') renderMode();
     const match = matchIndex(db.words, db.settings.language);
     const seen = new Set();
     let duplicates = 0, similar = 0;
     const describe = (en, de) => {
       if (!en.trim() || !de.trim()) return '';
       const key = pairKey(en, de);
-      if (seen.has(key)) {
-        duplicates++;
-        return 'Doppelt in der Vorschau';
-      }
+      if (seen.has(key)) { duplicates++; return 'Doppelt in der Vorschau'; }
       seen.add(key);
       const result = match.find(en, de);
-      if (result.type === 'exact') {
-        duplicates++;
-        return 'Schon gespeichert · ' + result.word.lesson;
-      }
-      if (result.type === 'similar') {
-        similar++;
-        return 'Ähnlicher Eintrag · ' + result.word.en + ' / ' + result.word.de;
-      }
+      if (result.type === 'exact') { duplicates++; return 'Schon gespeichert · ' + result.word.lesson; }
+      if (result.type === 'similar') { similar++; return 'Ähnlicher Eintrag · ' + result.word.en + ' / ' + result.word.de; }
       return '';
     };
+    let selected;
     if (review) {
-      const complete = review.filter(row => row.en.value.trim() && row.de.value.trim());
-      $('selectreview').textContent = complete.length && complete.every(row => row.check.checked)
-        ? 'Alle abwählen' : 'Alle vollständigen auswählen';
-      for (const row of review) {
-        row.badge.textContent = describe(row.en.value, row.de.value);
-        row.badge.hidden = !row.badge.textContent;
+      for (const row of review) row.match = describe(row.en, row.de);
+      for (const {row,badge,checkbox} of visibleRows) {
+        badge.textContent = row.match;
+        badge.hidden = !row.match;
+        checkbox.checked = row.checked;
       }
+      const complete = review.filter(row => row.en.trim() && row.de.trim());
+      selected = complete.filter(row => row.checked).length;
+      $('selectreview').textContent = complete.length && selected === complete.length
+        ? 'Alle abwählen' : 'Alle vollständigen auswählen';
+      $('reviewstats').textContent = [selected + ' ausgewählt',
+        duplicates ? duplicates + ' bereits vorhanden oder doppelt' : '', similar ? similar + ' ähnlich' : '']
+        .filter(Boolean).join(' · ');
     } else {
       const parsed = parsePairs($('pairs').value);
-      for (const [en, de] of parsed.pairs) describe(en, de);
+      selected = parsed.pairs.length;
+      for (const [en,de] of parsed.pairs) describe(en, de);
       $('textmatches').textContent = $('pairs').value.trim() ? [
         parsed.pairs.length + ' Wortpaare',
         duplicates ? duplicates + ' bereits vorhanden oder doppelt' : '',
@@ -84,11 +113,13 @@ export function initImport({getDB, hasSession}) {
         parsed.invalid.length ? parsed.invalid.length + ' Zeilen ohne Wortpaar' : ''
       ].filter(Boolean).join(' · ') : '';
     }
-    $('save').disabled = busy || !getPairs().length;
+    $('save').disabled = busy || !!pending || !selected;
+    $('savereview').disabled = $('save').disabled;
   }
 
   function clearReview() {
     review = null;
+    visibleRows = [];
     $('review').replaceChildren();
     $('scanwarnings').textContent = '';
     show('scanwarnings', false);
@@ -109,6 +140,7 @@ export function initImport({getDB, hasSession}) {
   function reset() {
     generation++;
     abort?.abort();
+    pending = null;
     source = {type:'text', name:''};
     hidePhoto();
     $('pairs').value = '';
@@ -119,76 +151,92 @@ export function initImport({getDB, hasSession}) {
     setBusy(false);
   }
 
-  function renderReview(result, file) {
-    if (!result.pairs.length) {
-      status('Keine geeigneten Wortpaare gefunden. Probiere einen kürzeren Ausschnitt oder füge Text ein.', true);
-      const warnings = result.warnings || [];
-      $('scanwarnings').textContent = warnings.join(' ');
-      show('scanwarnings', !!warnings.length);
-      return;
-    }
-    source = file;
-    $('pairs').value = '';
-    review = [];
-    const warnings = result.warnings || [];
-    $('scanwarnings').textContent = warnings.join(' ');
-    show('scanwarnings', !!warnings.length);
-    $('review').replaceChildren();
-    show('reviewwrap', true);
-    for (const [index, pair] of result.pairs.entries()) {
-      const row = document.createElement('article');
-      row.className = 'review-row' + (pair.uncertain ? ' uncertain' : '');
+  function renderRows() {
+    const filtered = $('onlyuncertain').checked ? review.filter(row => row.original.uncertain) : review;
+    const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    reviewPage = Math.min(reviewPage, pageCount - 1);
+    const offset = reviewPage * PAGE_SIZE;
+    const language = getDB().settings.language === 'fr' ? 'Französisch' : 'Englisch';
+    const fragment = document.createDocumentFragment();
+    visibleRows = [];
+    for (const row of filtered.slice(offset, offset+PAGE_SIZE)) {
+      const {original,index} = row;
+      const card = document.createElement('article');
+      card.className = 'review-row' + (original.uncertain ? ' uncertain' : '');
       const heading = document.createElement('label');
       heading.className = 'review-select';
-      const check = document.createElement('input');
-      check.type = 'checkbox';
-      check.checked = !pair.uncertain && !!pair.en && !!pair.de;
-      const title = document.createElement('span');
-      title.textContent = pair.uncertain ? 'Bitte prüfen' : 'Übernehmen';
-      heading.append(check, title);
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = row.checked;
+      checkbox.onchange = () => { row.checked = checkbox.checked; refreshMatches(); };
+      heading.append(checkbox, original.uncertain ? 'Bitte prüfen' : 'Übernehmen');
       const fields = document.createElement('div');
       fields.className = 'review-fields';
-      const language = getDB().settings.language === 'fr' ? 'Französisch' : 'Englisch';
-      const inputs = ['en','de'].map(side => {
+      for (const side of ['en','de']) {
         const label = document.createElement('label');
         const caption = side === 'en' ? language : 'Deutsch';
         label.textContent = caption;
         const input = document.createElement('input');
-        input.value = pair[side];
+        input.value = row[side];
         input.maxLength = 500;
         input.autocomplete = 'off';
         input.spellcheck = false;
         input.setAttribute('aria-label', caption + ' Wortpaar ' + (index + 1));
-        input.oninput = refreshMatches;
+        input.oninput = () => { row[side] = input.value; refreshMatches(); };
         label.append(input);
         fields.append(label);
-        return input;
-      });
+      }
       const badge = document.createElement('span');
       badge.className = 'import-match';
-      row.append(heading, fields, badge);
-      if (pair.note || pair.topic) {
+      card.append(heading, fields, badge);
+      if (original.note || original.topic) {
         const note = document.createElement('p');
         note.className = 'hint';
-        note.textContent = [pair.note, pair.topic ? 'Thema: ' + pair.topic : ''].filter(Boolean).join(' · ');
-        row.append(note);
+        const example = source.type === 'book' && !original.uncertain && original.note ? 'Beispiel: ' + original.note : original.note;
+        note.textContent = [example, original.topic ? 'Thema: ' + original.topic : ''].filter(Boolean).join(' · ');
+        card.append(note);
       }
-      check.onchange = refreshMatches;
-      $('review').append(row);
-      review.push({check, en:inputs[0], de:inputs[1], badge, original:pair});
+      fragment.append(card);
+      visibleRows.push({row,badge,checkbox});
     }
-    const uncertain = result.pairs.filter(pair => pair.uncertain).length;
-    $('reviewtitle').textContent = result.pairs.length + ' Wortpaare prüfen';
-    renderMode();
-    status((file.name ? file.name + ' · ' : '') + result.pairs.length + ' Wortpaare gefunden.' +
-      (uncertain ? ' ' + uncertain + ' unsichere zunächst abgewählt.' : ''));
+    $('review').replaceChildren(fragment);
+    show('reviewpages', pageCount > 1);
+    $('reviewpage').textContent = 'Seite ' + (reviewPage + 1) + ' von ' + pageCount;
+    $('reviewprev').disabled = reviewPage === 0;
+    $('reviewnext').disabled = reviewPage === pageCount - 1;
     refreshMatches();
   }
 
+  function renderReview(result, file) {
+    const warnings = result.warnings || [];
+    $('scanwarnings').textContent = warnings.join(' ');
+    show('scanwarnings', !!warnings.length);
+    if (!result.pairs.length) {
+      status('Keine geeigneten Wortpaare gefunden. Prüfe die Bildqualität beziehungsweise die Lernsprache.', true);
+      return;
+    }
+    source = file;
+    $('pairs').value = '';
+    review = result.pairs.map((original,index) => ({original,index,en:original.en,de:original.de,
+      checked:!original.uncertain && !!original.en && !!original.de}));
+    reviewPage = 0;
+    const uncertain = result.pairs.filter(pair => pair.uncertain).length;
+    $('onlyuncertain').checked = false;
+    show('uncertainfilter', !!uncertain);
+    show('reviewwrap', true);
+    $('reviewtitle').textContent = result.pairs.length.toLocaleString('de-DE') + ' Wortpaare prüfen';
+    renderMode();
+    renderRows();
+    status((file.name ? file.name + ' · ' : '') + result.pairs.length.toLocaleString('de-DE') + ' Wortpaare gefunden.' +
+      (uncertain ? ' ' + uncertain + ' unsichere zunächst abgewählt.' : ''));
+  }
+
   async function mayUseAI(signal) {
-    const response = await fetch('/api/scan/status', {cache:'no-store', signal});
+    const response = await fetch('/api/scan/status', {cache:'no-store',
+      signal:AbortSignal.any([signal, AbortSignal.timeout(10000)])});
     if (!response.ok) throw Error('Für die KI-Analyse brauchst du eine Internetverbindung.');
     const info = await response.json();
+    signal.throwIfAborted();
     show('signinbox', !info.authenticated);
     if (!info.authenticated) throw Error('Für die KI-Analyse bitte mit ChatGPT anmelden.');
     if (!info.configured) throw Error('Die KI-Analyse ist gerade nicht verfügbar.');
@@ -202,11 +250,17 @@ export function initImport({getDB, hasSession}) {
     setBusy(true);
     status(message);
     try {
-      await work(controller.signal, () => token === generation);
+      await work(controller.signal);
     } catch (error) {
       if (token === generation) {
-        status(error.name === 'TimeoutError' ? 'Die Analyse dauert zu lange. Bitte verwende einen kleineren Ausschnitt.' :
-          error.message || 'Die Vorlage konnte nicht gelesen werden.', true);
+        if (pending) {
+          const count = pending.results.size;
+          status((controller.signal.aborted ? 'Import pausiert.' : error.message || 'Import unterbrochen.') +
+            ' ' + count + ' Wortpaare sind zur Prüfung bereit.', !controller.signal.aborted);
+        } else {
+          status(error.name === 'TimeoutError' ? 'Die Analyse dauerte zu lange. Bitte erneut versuchen.' :
+            error.message || 'Die Vorlage konnte nicht gelesen werden.', true);
+        }
       }
     } finally {
       if (token === generation) {
@@ -217,21 +271,29 @@ export function initImport({getDB, hasSession}) {
   }
 
   async function recognize(input, signal) {
-    await mayUseAI(AbortSignal.any([signal, AbortSignal.timeout(10000)]));
     const response = await fetch('/api/scan', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({...input, language:getDB().settings.language}),
       signal:AbortSignal.any([signal, AbortSignal.timeout(75000)])
     });
     const result = await response.json();
+    signal.throwIfAborted();
     if (response.status === 401) show('signinbox', true);
-    if (!response.ok || !Array.isArray(result.pairs)) throw Error(result.message || 'Die Analyse konnte nicht abgeschlossen werden.');
+    if (!response.ok || !Array.isArray(result.pairs)) {
+      throw Object.assign(Error(result.message || 'Die Analyse konnte nicht abgeschlossen werden.'), {
+        code:result.error, split:['incomplete','recognition_timeout'].includes(result.error),
+        retryAfter:Number(response.headers.get('Retry-After')) || 0
+      });
+    }
     return result;
   }
 
   function replaceDraft() {
-    return (!review && !$('pairs').value.trim()) ||
-      confirm('Die neue Vorlage ersetzt deinen noch nicht gespeicherten Entwurf. Fortfahren?');
+    if ((review || pending || $('pairs').value.trim()) &&
+      !confirm('Die neue Vorlage ersetzt deinen noch nicht gespeicherten Entwurf. Fortfahren?')) return false;
+    pending = null;
+    renderProgress();
+    return true;
   }
 
   async function imageData(file) {
@@ -268,19 +330,22 @@ export function initImport({getDB, hasSession}) {
   }
 
   function scanPhoto() {
-    if (!selectedPhoto) return;
+    if (!selectedPhoto || busy) return;
     const {file, type} = selectedPhoto;
-    withImport(async (signal, active) => {
+    const book = type === 'photo' && photoKind === 'book';
+    withImport(async signal => {
+      await mayUseAI(signal);
       let image;
       try { image = await imageData(file); }
       catch { throw Error('Dieses Bild konnte nicht gelesen werden. Bitte JPG, PNG oder WebP verwenden.'); }
-      const result = await recognize({image}, signal);
-      if (active()) renderReview(result, {type, name:file.name});
-    }, 'Bild wird gelesen …');
+      signal.throwIfAborted();
+      const result = await recognize({image,book}, signal);
+      renderReview(result, {type:book ? 'book' : type, name:book ? 'Buchseite vom ' + new Date().toLocaleDateString('de-DE') : file.name});
+    }, book ? 'Die KI liest die Buchseite und übersetzt die Wörter im Kontext …' : 'Bild wird gelesen …');
   }
 
   function selectPhoto(file, type) {
-    if (!file || file.size > 25 * 1024 * 1024) {
+    if (!file || file.size > BULK_FILE_LIMIT) {
       status('Bitte ein Bild unter 25 MB auswählen.', true);
       return;
     }
@@ -294,41 +359,126 @@ export function initImport({getDB, hasSession}) {
     scanPhoto();
   }
 
+  function addResults(batch, pairs) {
+    for (const pair of pairs) {
+      const key = pairKey(pair.en,pair.de);
+      const existing = batch.results.get(key);
+      if (!existing || existing.uncertain && !pair.uncertain) batch.results.set(key,pair);
+    }
+  }
+
+  function finishBulk(partial = false) {
+    const batch = pending;
+    pending = null;
+    const warnings = [...batch.warnings].slice(0, 4);
+    if (batch.missing.length) warnings.unshift('Bitte prüfe ' + batch.missing.length + ' Abschnitt(e). Keine vollständigen Ergebnisse für ' +
+      batch.missing.slice(0, 6).join(', ') + (batch.missing.length > 6 ? ' und weitere.' : '.'));
+    if (partial) warnings.unshift('Teilimport. ' + batch.parts.length + ' Abschnitt(e) wurden noch nicht verarbeitet.');
+    renderProgress();
+    renderReview({pairs:[...batch.results.values()],warnings}, batch.file);
+  }
+
+  async function processBulk(signal) {
+    await mayUseAI(signal);
+    const batch = pending;
+    while (batch.parts.length) {
+      signal.throwIfAborted();
+      const section = batch.parts[0];
+      const progress = () => 'Abschnitt ' + (batch.completed+1) + ' von ' + (batch.completed+batch.parts.length) +
+        ' · ' + section.label + ' · ' + batch.results.size.toLocaleString('de-DE') + ' Wortpaare';
+      status(progress());
+      let result;
+      try {
+        const input = section.text !== undefined ? {text:section.text}
+          : {document:{extension:section.extension || 'pdf',base64:await base64(await section.read())}};
+        signal.throwIfAborted();
+        try {
+          result = await recognize({...input,suggest:batch.suggest}, signal);
+        } catch (error) {
+          if (!error.retryAfter) throw error;
+          status(progress() + ' · Warte auf die KI …');
+          await wait(Math.min(65,error.retryAfter+1)*1000, signal);
+          result = await recognize({...input,suggest:batch.suggest}, signal);
+        }
+      } catch (error) {
+        if (!error.split && error.code !== 'unreadable') throw error;
+        const subdivisions = error.split ? section.split?.() || [] : [];
+        if (subdivisions.length) { batch.parts.splice(0,1,...subdivisions); continue; }
+        batch.missing.push(section.label);
+      }
+      if (result?.more) {
+        const subdivisions = section.split?.() || [];
+        if (subdivisions.length) { batch.parts.splice(0,1,...subdivisions); continue; }
+        batch.missing.push(section.label);
+      }
+      if (result) {
+        if (result.quality === 'unreadable' && section.read && !batch.missing.includes(section.label)) batch.missing.push(section.label);
+        addResults(batch,result.pairs);
+        for (const warning of result.warnings || []) batch.warnings.add(warning);
+      }
+      batch.parts.shift();
+      batch.completed++;
+    }
+    finishBulk();
+  }
+
+  async function startBulk(parts, file, suggest, signal, localPairs = []) {
+    if (!parts.length) {
+      renderReview({pairs:asRows(localPairs)}, file);
+      return;
+    }
+    pending = {parts,file,suggest,completed:0,results:new Map(),warnings:new Set(),missing:[]};
+    addResults(pending,asRows(localPairs));
+    renderProgress();
+    await processBulk(signal);
+  }
+
   function selectDocument(file) {
     if (!file || busy) return;
     const extension = extensionOf(file.name);
     if (file.type.startsWith('image/') || ['jpg','jpeg','png','webp','heic','avif','gif'].includes(extension)) {
-      selectPhoto(file, 'file');
+      selectPhoto(file,'file');
       return;
     }
-    if (!Object.hasOwn(DOCUMENT_TYPES, extension)) {
-      status('Dieses Format wird noch nicht unterstützt. Speichere es als PDF oder füge den Text ein.', true);
+    if (!Object.hasOwn(DOCUMENT_TYPES,extension)) {
+      status('Dieses Format wird noch nicht unterstützt. Speichere es als PDF oder füge den Text ein.',true);
       return;
     }
-    if (file.size > FILE_SIZE_LIMIT || !file.size) {
-      status('Bitte eine Datei mit Inhalt unter 3 MB auswählen. Große PDFs kannst du in Seitenbereiche aufteilen.', true);
+    const manyParts = extension === 'pdf' || isTableText(extension) || isModernOffice(extension);
+    if (!file.size || file.size > (manyParts ? BULK_FILE_LIMIT : FILE_SIZE_LIMIT)) {
+      status(manyParts ? 'Bitte eine befüllte Datei bis 25 MB auswählen.' :
+        'Ältere Office-Dateien über 6 MB kannst du als PDF oder in einem aktuellen Office-Format importieren.',true);
       return;
     }
     if (!replaceDraft()) return;
     const suggest = $('documentsuggest').checked;
-    withImport(async (signal, active) => {
+    const origin = {type:'file',name:file.name};
+    withImport(async signal => {
       if (isTableText(extension)) {
         const text = await file.text();
-        const delimitedPairs = tablePairs(text, extension);
-        const parsed = delimitedPairs.length ? {pairs:delimitedPairs, invalid:[]} :
-          (extension === 'csv' || extension === 'tsv' ? {pairs:[], invalid:[]} : parsePairs(text));
-        if (parsed.pairs.length && !parsed.invalid.length) {
-          if (!active()) return;
-          const pairs = parsed.pairs.slice(0, 500).map(([en, de]) => ({en:en.slice(0,500), de:de.slice(0,500), uncertain:false}));
-          renderReview({pairs, warnings:parsed.pairs.length > 500 ? ['Die Vorschau enthält die ersten 500 Paare. Teile längere Listen in kleinere Dateien.'] : []}, {type:'file', name:file.name});
-          return;
-        }
+        const table = tablePairs(text,extension);
+        const parsed = table.length ? {pairs:table,invalid:[]} :
+          (extension === 'csv' || extension === 'tsv' ? {pairs:[],invalid:[]} : parsePairs(text));
+        signal.throwIfAborted();
+        if (parsed.pairs.length && !parsed.invalid.length) return renderReview({pairs:asRows(parsed.pairs)},origin);
+        return startBulk(textSections(text),origin,suggest,signal);
       }
-      const encoded = await base64(file);
-      if (!active()) return;
-      const result = await recognize({document:{extension, base64:encoded}, suggest}, signal);
-      if (active()) renderReview(result, {type:'file', name:file.name});
-    }, 'Datei wird gelesen …');
+      if (extension === 'pdf') {
+        const {PDFDocument} = await import('/vendor/pdf-lib.js');
+        const parts = await pdfSections(file,PDFDocument);
+        signal.throwIfAborted();
+        return startBulk(parts,origin,suggest,signal);
+      }
+      if (isModernOffice(extension)) {
+        const office = await officeSections(file,extension,await import('/vendor/fflate.js'));
+        signal.throwIfAborted();
+        if (!office.pairs.length && !office.sections.length) {
+          throw Error('Die Datei enthält keinen lesbaren Text. Für eingebettete Bilder kannst du sie als PDF importieren.');
+        }
+        return startBulk(office.sections,origin,suggest,signal,office.pairs);
+      }
+      return startBulk([{label:file.name,extension,read:()=>file}],origin,suggest,signal);
+    }, 'Datei wird vorbereitet …');
   }
 
   function useFileInput(id, callback) {
@@ -339,42 +489,47 @@ export function initImport({getDB, hasSession}) {
     };
   }
 
-  for (const tab of tabs) tab.onclick = () => {
-    mode = tab.dataset.importMethod;
-    renderMode();
-  };
+  for (const tab of tabs) tab.onclick = () => { mode = tab.dataset.importMethod; renderMode(); };
+  for (const kind of kinds) kind.onclick = () => { photoKind = kind.dataset.photoKind; renderMode(); };
   $('takephoto').onclick = () => $('camera').click();
   $('pickphoto').onclick = () => $('photo').click();
   $('pickdocument').onclick = () => $('documentfile').click();
-  $('scan').onclick = scanPhoto;
-  useFileInput('camera', file => selectPhoto(file, 'photo'));
-  useFileInput('photo', file => selectPhoto(file, 'photo'));
+  $('scan').onclick = () => { if (!pending || replaceDraft()) scanPhoto(); };
+  useFileInput('camera', file => selectPhoto(file,'photo'));
+  useFileInput('photo', file => selectPhoto(file,'photo'));
   useFileInput('documentfile', selectDocument);
   $('pairs').oninput = refreshMatches;
   $('analyzetext').onclick = () => {
-    const text = $('pairs').value.trim();
-    if (!text) return $('pairs').focus();
-    if (text.length > 30_000) return status('Bitte höchstens 30.000 Zeichen auf einmal analysieren.', true);
-    withImport(async (signal, active) => {
-      const result = await recognize({text, suggest:true}, signal);
-      if (active()) renderReview(result, {type:'text', name:''});
-    }, 'Text wird gelesen …');
+    const value = $('pairs').value.trim();
+    if (!value) return $('pairs').focus();
+    if (pending && !replaceDraft()) return;
+    withImport(signal => startBulk(textSections(value),{type:'text',name:''},true,signal),'Text wird vorbereitet …');
   };
+  $('stopbulk').onclick = () => abort?.abort();
+  $('resumebulk').onclick = () => withImport(processBulk,'Import wird fortgesetzt …');
+  $('reviewpartial').onclick = () => finishBulk(true);
+  $('discardbulk').onclick = () => { if (confirm('Den laufenden Import verwerfen?')) reset(); };
   $('selectreview').onclick = () => {
     if (!review) return;
-    const complete = review.filter(row => row.en.value.trim() && row.de.value.trim());
-    const allSelected = complete.every(row => row.check.checked);
-    for (const row of complete) row.check.checked = !allSelected;
+    const complete = review.filter(row => row.en.trim() && row.de.trim());
+    const allSelected = complete.every(row => row.checked);
+    for (const row of complete) row.checked = !allSelected;
     refreshMatches();
   };
-  $('clearreview').onclick = () => {
-    if (!confirm('Die noch nicht gespeicherte Vorschau verwerfen?')) return;
-    reset();
+  $('onlyuncertain').onchange = () => { reviewPage = 0; renderRows(); };
+  $('reviewprev').onclick = () => { if (reviewPage > 0) reviewPage--; renderRows(); };
+  $('reviewnext').onclick = () => { reviewPage++; renderRows(); };
+  $('reviewoptions').onclick = () => {
+    $('importtest').closest('.import-save').open = true;
+    $('importtest').closest('.import-test-option').open = true;
+    $('importtest').focus({preventScroll:false});
   };
+  $('savereview').onclick = () => { $('save').click(); if ($('saved').textContent) $('saved').scrollIntoView({block:'nearest'}); };
+  $('clearreview').onclick = () => { if (confirm('Die noch nicht gespeicherte Vorschau verwerfen?')) reset(); };
   $('editastext').onclick = () => {
-    const text = getPairs().map(pair => pair.slice(0, 2).join(' ; ')).join('\n');
+    const value = getPairs().map(pair => pair.slice(0,2).join(' ; ')).join('\n');
     mode = 'text';
-    $('pairs').value = text;
+    $('pairs').value = value;
     clearReview();
     $('pairs').focus();
   };
@@ -382,6 +537,6 @@ export function initImport({getDB, hasSession}) {
   renderMode();
   return {
     reset, refreshMatches, source:() => source, isBusy:() => busy, hasReview:() => !!review,
-    getPairs, hasDraft:() => !!review || !!$('pairs').value.trim()
+    getPairs, hasDraft:() => !!review || !!pending || !!$('pairs').value.trim()
   };
 }

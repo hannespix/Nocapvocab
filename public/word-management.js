@@ -53,7 +53,7 @@ export function saveWordImport(db, pairs, {name, source, lesson, topic, test, ne
   const createdIds = new Set();
   const withinImport = new Map();
   let duplicates = 0;
-  for (const [en, de, suggestedTopic] of pairs) {
+  for (const [en, de, suggestedTopic, context] of pairs) {
     const key = pairKey(en, de);
     const match = matches.find(en, de);
     let word = withinImport.get(key) || (match.type === 'exact' ? match.word : null);
@@ -62,6 +62,7 @@ export function saveWordImport(db, pairs, {name, source, lesson, topic, test, ne
     } else {
       word = newWord(en, de, lesson, language);
       word.topic = topic || suggestedTopic || '';
+      if (context) word.context = context;
       db.words.push(word);
       createdIds.add(word.id);
     }
@@ -202,6 +203,7 @@ export function mergeWordDuplicates(db, selectedIds) {
       keep.travelDay = [keep.travelDay, word.travelDay].sort().at(-1);
       keep.topic ||= word.topic;
       keep.education ||= word.education;
+      if (!keep.context && word.context) keep.context = word.context;
       for (const side of ['en', 'de']) {
         keep.aliases[side] = unique([...keep.aliases[side], ...word.aliases[side]]).slice(0, 20);
       }

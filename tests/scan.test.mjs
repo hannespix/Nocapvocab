@@ -49,3 +49,37 @@ test('scan rejects mismatched document formats and multiple input types before c
  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM scan_limits').get().n,0);
  db.sqlite.close();
 });
+
+test('document sections support more than 100 pairs and do not exhaust the photo allowance',async t=>{
+ const docData={quality:'good',warnings:[],more:false,pairs:Array.from({length:140},(_,i)=>({
+  en:'term '+i,de:'Wort '+i,topic:'Schule',uncertain:false,note:''
+ }))};
+ t.mock.method(globalThis,'fetch',async()=>Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(docData)}]}]}));
+ const db=database();
+ for(let i=0;i<12;i++){
+  const response=await scan(request({text:'Section '+i}),{DB:db,OPENAI_API_KEY:'test'});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).pairs.length,140);
+ }
+ assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM scan_limits WHERE bucket LIKE 'user:%'").get().n,0);
+ db.sqlite.close();
+});
+
+test('a photographed book page receives contextual vocabulary instructions and supported examples',async t=>{
+ t.mock.method(globalThis,'fetch',async(_url,options)=>{
+  const payload=JSON.parse(options.body);
+  assert.equal(payload.text.format.name,'vocabulary_book_page');
+  assert.match(payload.instructions,/Grundform/);
+  assert.match(payload.instructions,/keine Sätze aus dem Buch/);
+  assert.equal(payload.input[0].content[1].type,'input_image');
+  return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({
+   pairs:[{en:'to shelter',de:'Schutz suchen',note:'We shelter under the bridge.',topic:'Natur',uncertain:false}],
+   warnings:[],quality:'good',more:false
+  })}]}]});
+ });
+ const db=database();
+ const response=await scan(request({image,book:true}),{DB:db,OPENAI_API_KEY:'test'});
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).pairs[0].note,'We shelter under the bridge.');
+ db.sqlite.close();
+});

@@ -166,7 +166,7 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
       const test = db.tests.find(test => test.id === entry.testId);
       const date = new Date(entry.date).toLocaleString('de-DE', {dateStyle:'short', timeStyle:'short'});
       row.append(element('strong', entry.name), element('p', [
-        {photo:'Foto', file:'Datei', text:'Text'}[entry.source], date,
+        {photo:'Foto', file:'Datei', text:'Text', book:'Buchseite'}[entry.source], date,
         count(entry.wordIds.filter(id => wordIds.has(id)).length), test?.name
       ].filter(Boolean).join(' · '), 'hint'));
       const actions = element('div', '', 'import-history-actions');

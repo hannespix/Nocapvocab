@@ -1,4 +1,7 @@
-export const FILE_SIZE_LIMIT = 3_000_000;
+export const FILE_SIZE_LIMIT = 6_000_000;
+export const BULK_FILE_LIMIT = 25_000_000;
+export const MAX_IMPORT_PAIRS = 10_000;
+export const DOCUMENT_PAIRS_PER_SECTION = 250;
 export const DOCUMENT_TYPES = {
   pdf:'application/pdf', doc:'application/msword',
   docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -47,19 +50,28 @@ export function tablePairs(text, extension) {
   for (const delimiter of delimiters) {
     const rows = tableRows(text.replace(/^\uFEFF/, ''), delimiter);
     if (!rows?.length) continue;
-    const foreign = rows[0].findIndex(value => foreignHeader.test(value));
-    const german = rows[0].findIndex(value => germanHeader.test(value));
-    const header = foreign >= 0 && german >= 0;
-    const data = header ? rows.slice(1) : rows;
-    if (!data.length) return [];
-    if (header && rows[0].length === 2 && data.every(row => row.length === 2 && row[foreign] && row[german])) {
-      return data.map(row => [row[foreign], row[german]]);
-    }
-    if (data.every(row => row.length === 2 && row.every(Boolean))) return data;
-    if (data.every(row => row.length === 4 && row.every(Boolean)) &&
-      (!header || (foreign === 0 && german === 3))) {
-      return data.map(row => [row.slice(0, 3).join(' – '), row[3]]);
-    }
+    const pairs = pairsFromRows(rows);
+    if (pairs.length) return pairs;
+  }
+  return [];
+}
+
+export function pairsFromRows(rows) {
+  if (!rows.length) return [];
+  const foreign = rows[0].findIndex(value => foreignHeader.test(value));
+  const german = rows[0].findIndex(value => germanHeader.test(value));
+  const header = foreign >= 0 && german >= 0;
+  const data = header ? rows.slice(1) : rows;
+  if (!data.length) return [];
+  if (header && data.every(row => row[foreign] && row[german])) {
+    return data.map(row => [
+      foreign === 0 && german === 3 && row[1] && row[2] ? row.slice(0,3).join(' – ') : row[foreign],
+      row[german]
+    ]);
+  }
+  if (data.every(row => row.length === 2 && row.every(Boolean))) return data;
+  if (!header && data.every(row => row.length === 4 && row.every(Boolean))) {
+    return data.map(row => [row.slice(0, 3).join(' – '), row[3]]);
   }
   return [];
 }

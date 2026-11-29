@@ -185,3 +185,31 @@ main{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
   #wordlist.selecting .word-select-check {grid-column:1;grid-row:1 / 4}
   .filter-fields {gap:8px}
 }
+
+.photo-kinds,.review-pages {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px;
+  margin-block:14px;
+}
+.photo-kinds .secondary,.review-pages .secondary {
+  min-height:44px;
+}
+.photo-kinds .active {
+  color:var(--cyan);
+  border-color:var(--cyan);
+}
+.review-pages {
+  justify-content:space-between;
+  background:#1a1831;
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:8px;
+}
+.book-example {margin:8px 0 18px}
+@media(max-width:600px) {
+  .review-row {display:block}
+  .review-fields {margin-top:8px}
+  .review-row input:not([type=checkbox]) {width:100%;min-width:0}
+}
