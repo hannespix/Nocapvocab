@@ -2,6 +2,13 @@ export const androidApp = globalThis.NoCapVocabAndroid;
 export const publicOrigin = androidApp ? 'https://nocapvocab.pixer.chatgpt.site' : globalThis.location?.origin;
 const sessionPath = '/api/android/session';
 
+export function rewardHaptic(milestone) {
+ try {
+  if (androidApp?.rewardHaptic) androidApp.rewardHaptic(milestone);
+  else globalThis.navigator?.vibrate?.(milestone ? [30, 35, 50, 45, 25] : [18, 25, 30]);
+ } catch {}
+}
+
 function readAndroidSession() {
  if (!androidApp) return null;
  try { return JSON.parse(androidApp.readSession()); }

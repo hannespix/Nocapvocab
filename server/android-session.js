@@ -66,7 +66,8 @@ function androidConnectPage(title, content, status = 200) {
   status, headers: {
    'Content-Type': 'text/html; charset=utf-8',
    'Cache-Control': 'no-store',
-   'Referrer-Policy': 'no-referrer',
+   // A same-origin form POST must send its Origin for the approval check.
+   'Referrer-Policy': 'same-origin',
    'X-Content-Type-Options': 'nosniff',
    'Content-Security-Policy': "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
   }
@@ -80,7 +81,9 @@ function androidHtmlText(value) {
 async function handleAndroidConnect(request, env, url) {
  if (!env.DB) return androidConnectPage('Anmeldung vorübergehend nicht erreichbar', '<p>Bitte versuche es später in der App erneut.</p>', 503);
  if (request.method !== 'GET' && request.method !== 'POST') return new Response(null, {status: 405});
- if (request.method === 'POST' && request.headers.get('origin') !== url.origin) return new Response(null, {status: 403});
+ if (request.method === 'POST' && request.headers.get('origin') !== url.origin) {
+  return androidConnectPage('Bestätigung konnte nicht gesendet werden', '<p>Öffne die Kontoverbindung erneut aus der NoCapVocab-App.</p>', 403);
+ }
  const id = url.searchParams.get('id');
  if (!ANDROID_KEY.test(id || '')) return androidConnectPage('Ungültiger Anmeldelink', '<p>Beginne die Anmeldung in der Android-App.</p>', 400);
  const now = Date.now();

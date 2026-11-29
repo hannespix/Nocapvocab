@@ -11,10 +11,15 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.VibrationAttributes;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.WindowInsets;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.JavascriptInterface;
@@ -50,6 +55,8 @@ public final class LearnActivity extends Activity {
     private static final String SITE = "https://" + SITE_HOST;
     private static final int PICK_FILE = 41;
     private static final int SAVE_BACKUP = 42;
+    private static final long[] ANSWER_HAPTIC = {0, 18, 25, 30};
+    private static final long[] MILESTONE_HAPTIC = {0, 30, 35, 50, 45, 25};
 
     private FrameLayout frame;
     private WebView learner;
@@ -313,6 +320,25 @@ public final class LearnActivity extends Activity {
     }
 
     private final class AndroidActions {
+        @JavascriptInterface
+        public void rewardHaptic(boolean milestone) {
+            runOnUiThread(() -> {
+                if (learner == null || !learner.hasWindowFocus()) return;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    VibratorManager manager = getSystemService(VibratorManager.class);
+                    Vibrator vibrator = manager == null ? null : manager.getDefaultVibrator();
+                    if (vibrator == null || !vibrator.hasVibrator()) return;
+                    long[] rhythm = milestone ? MILESTONE_HAPTIC : ANSWER_HAPTIC;
+                    vibrator.vibrate(VibrationEffect.createWaveform(rhythm, -1),
+                            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
+                } else {
+                    int effect = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                            ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY;
+                    learner.performHapticFeedback(effect);
+                }
+            });
+        }
+
         @JavascriptInterface
         public void copyText(String text) {
             if (text == null || text.length() > 4000) return;

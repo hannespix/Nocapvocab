@@ -55,7 +55,10 @@ test('Android pairs through the browser and shares the same account and AI permi
  assert.match(await (await browser(link, 'GET', '')).text(), /signin-with-chatgpt/);
  assert.equal((await app('/api/account')).status, 401);
  assert.equal((await app(sessionPath).then(r=>r.json())).status, 'pending');
- assert.match(await (await browser(link)).text(), new RegExp(id.slice(0, 6).toUpperCase()));
+ const approval = await browser(link);
+ assert.equal(approval.headers.get('Referrer-Policy'), 'same-origin');
+ assert.match(await approval.text(), new RegExp(id.slice(0, 6).toUpperCase()));
+ assert.equal((await browser(link, 'POST', 'learner', 'null')).status, 403);
  assert.equal((await browser(link, 'POST', 'learner', 'https://elsewhere.example')).status, 403);
  assert.equal((await browser(link, 'POST', '')).status, 401);
  assert.equal((await browser(link, 'POST')).status, 200);

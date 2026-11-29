@@ -11,6 +11,8 @@ adb shell svc wifi disable
 adb shell svc data disable
 adb shell dumpsys webviewupdate
 adb install -r "$apk"
+adb shell settings put system haptic_feedback_enabled 1
+adb shell settings put system haptic_feedback_intensity 2
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb logcat -b crash -c
@@ -54,6 +56,18 @@ for attempt in {1..8}; do
             exit 1
         fi
         echo 'NoCapVocab rendered the learning screen with Chrome and networking disabled.'
+        tap_control 'Menü'
+        tap_control 'Einstellungen'
+        tap_control 'Sound &amp; Effekte'
+        tap_control 'Konfetti testen'
+        tap_control 'Weiter'
+        vibrations=$(adb shell dumpsys vibrator_manager)
+        if ! grep -F "$app" <<< "$vibrations" | grep -Eq 'FINISHED|RUNNING'; then
+            echo 'No completed reward vibration was recorded by Android.'
+            grep -F "$app" <<< "$vibrations" || true
+            exit 1
+        fi
+        echo 'Android registered the reward vibration with Chrome disabled.'
         tap_control 'Menü'
         tap_control 'Einstellungen'
         tap_control 'Konto verbinden'

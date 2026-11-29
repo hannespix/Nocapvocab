@@ -1,4 +1,5 @@
 import {rewardMoment} from './reward-copy.js';
+import {rewardHaptic} from './platform.js';
 let frame,audioContext,canvas,context,particles=[],started=0,lastFrame=0;
 const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const colors=['#c3ff57','#ff58c4','#5bf5ff','#ad7aff','#ffca5f','#f7edff'];
@@ -24,7 +25,7 @@ export function celebrate(points,preferences,options={}){
  document.getElementById('rewarddetail').textContent=preview?'':moment.detail;
  document.getElementById('rewardpoints').textContent=preview||demo?'':complete?points+' XP in dieser Runde':'+'+points+' XP';
  box.className='reward hype-reward tier-'+moment.tier;void box.offsetWidth;box.classList.add('pop');if(!dialog.open)dialog.showModal();document.getElementById('rewardcontinue').focus({preventScroll:true});
- if(preferences.haptics&&navigator.vibrate){try{navigator.vibrate(big?[30,35,50,45,25]:[18,25,30]);}catch{}}
+ if(preferences.haptics)rewardHaptic(big);
  if(preferences.sound)playSound(big);if(preview||!preferences.motion||reduced())return;
  const flash=document.getElementById('hitflash');flash.className='hit-flash tier-'+moment.tier;void flash.offsetWidth;flash.classList.add('hit');burst(moment.tier);
  const exercise=document.querySelector('.exercise');if(exercise){exercise.classList.remove('answer-impact');void exercise.offsetWidth;exercise.classList.add('answer-impact');}
