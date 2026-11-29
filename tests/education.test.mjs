@@ -4,6 +4,29 @@ function database(){const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFi
 function request(body={word:'test',language:'en'},headers={}){return new Request('https://app.example/api/education',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://app.example','oai-authenticated-user-id':'person-1',...headers},body:JSON.stringify(body)});}
 const fixture={valid:true,verbType:'none',translation:'Testübersetzung',topic:'Testthema',partOfSpeech:'Testwortart',explanation:'Simple fixture explanation.',explanationDe:'Prüfdaten für die strukturierte Lernkarte.',memoryTipDe:'Prüfmerkmal.',example:'Example fixture.',exampleDe:'Beispieldaten.',memoryTip:'Prüfmerkmal.',forms:[{label:'Testform',text:'Testwert'}]};
 const success=()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(fixture)}]}]}));
+test('import batches preserve the requested meaning and ignore invalid or repeated indices',async t=>{
+ const DB=database();
+ t.after(()=>DB.sqlite.close());
+ const words=[{word:'go',meaning:'gehen'},{word:'play',meaning:'spielen'},{word:'blorp',meaning:'Prüfwert'}];
+ const forms=[{label:'Base form',text:'go'},{label:'Past simple',text:'went'},{label:'Past participle',text:'gone'}];
+ t.mock.method(globalThis,'fetch',async(_url,options)=>{
+  const body=JSON.parse(options.body);
+  assert.equal(body.text.format.name,'import_learning_cards');
+  assert.deepEqual(JSON.parse(body.input[0].content[0].text),words.map((word,index)=>({index,...word})));
+  const answer={cards:[
+   {index:1,card:fixture},{index:0,card:{...fixture,verbType:'irregular',forms}},
+   {index:0,card:fixture},{index:2,card:{...fixture,valid:false}},{index:9,card:fixture}
+  ]};
+  return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(answer)}]}]}));
+ });
+ const env={DB,OPENAI_API_KEY:'test'};
+ assert.equal((await handleEducation(request({language:'en',words:Array(11).fill(words[0])}),env)).status,400);
+ const response=await handleEducation(request({language:'en',words}),env);
+ assert.equal(response.status,200);
+ const {cards}=await response.json();
+ assert.deepEqual(cards.map(({index,education})=>[index,education.translation]),[[1,'spielen'],[0,'gehen']]);
+ assert.deepEqual(cards[1].education.forms,forms);
+});
 test('education endpoint rejects unauthenticated, cross-origin and malformed requests before provider use',async t=>{let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return success();});const DB=database(),env={DB,OPENAI_API_KEY:'test'};assert.equal((await handleEducation(request(undefined,{'oai-authenticated-user-id':''}),env)).status,401);assert.equal((await handleEducation(request(undefined,{Origin:'https://other.example'}),env)).status,403);assert.equal((await handleEducation(request({word:'test',language:'xx'}),env)).status,400);assert.equal((await handleEducation(request({word:'x'.repeat(5000),language:'en'}),env)).status,400);assert.equal(calls,0);DB.sqlite.close();});
 test('education uses structured output without profile data and is retained in account state',async t=>{const DB=database();t.mock.method(globalThis,'fetch',async(url,options)=>{const body=JSON.parse(options.body);assert.equal(body.store,false);assert.equal(body.text.format.strict,true);assert.doesNotMatch(options.body,/person-1/);return success();});const response=await handleEducation(request(),{DB,OPENAI_API_KEY:'test'});assert.equal(response.status,200);const {education}=await response.json();assert.equal(education.source,'ai');const db=newDatabase();db.words[0].education=education;assert.deepEqual(migrateDatabase(db).words[0].education,education);DB.sqlite.close();});
 test('billing failure exposes actionable message without provider internals',async t=>{const DB=database();t.mock.method(globalThis,'fetch',async()=>new Response(JSON.stringify({error:{code:'credit_balance_exhausted',message:'secret-detail'}}),{status:429}));const response=await handleEducation(request(),{DB,OPENAI_API_KEY:'test'});assert.equal(response.status,503);const body=await response.text();assert.match(body,/billing_required/);assert.doesNotMatch(body,/secret-detail/);DB.sqlite.close();});

@@ -60,6 +60,17 @@ export function initMenu() {
   return {open, close};
 }
 
+export function uiIcon(name) {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(namespace, 'svg');
+  const use = document.createElementNS(namespace, 'use');
+  icon.setAttribute('class', 'icon');
+  icon.setAttribute('aria-hidden', 'true');
+  use.setAttribute('href', '#i-' + name);
+  icon.append(use);
+  return icon;
+}
+
 export function openWordActions(word, {info, edit, remove}) {
   const dialog = document.createElement('dialog');
   dialog.className = 'word-actions-dialog';
@@ -72,16 +83,16 @@ export function openWordActions(word, {info, edit, remove}) {
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'icon-button';
-  close.textContent = '×';
+  close.append(uiIcon('close'));
   close.setAttribute('aria-label', 'Wortmenü schließen');
   close.onclick = () => dialog.close();
   heading.append(title, close);
   dialog.append(heading);
-  for (const [label, action] of [['Infos & Beispiele', info], ['Wort bearbeiten', edit], ['Wort löschen', remove]]) {
+  for (const [label, name, action] of [['Infos & Beispiele','info',info], ['Wort bearbeiten','edit',edit], ['Wort löschen','trash',remove]]) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'menu-entry' + (action === remove ? ' danger-action' : '');
-    button.textContent = label;
+    button.append(uiIcon(name), label);
     button.onclick = () => { dialog.close(); action(); };
     dialog.append(button);
   }

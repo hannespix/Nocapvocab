@@ -1,8 +1,10 @@
 import {normalize, isDifficult} from './learning-core.js';
 import {duplicateGroups, removeCollectionWords, removeTestWords, mergeWordDuplicates, undoWordImport, retainWords, retainTest} from './word-management.js';
-import {openWordActions} from './navigation.js';
+import {openWordActions, uiIcon} from './navigation.js';
 
-export function initWordCollection({getDB, getWords, getTests, persist, render, navigate, toast, decision, editWord, openWordInfo}) {
+const WORDS_PER_PAGE = 100;
+
+export function initWordCollection({getDB, getWords, getTests, persist, render, navigate, toast, decision, editWord, openWordInfo, importCardProgress, prepareImportCards}) {
   const $ = id => document.getElementById(id);
   const show = (id, visible) => $(id).classList.toggle('hidden', !visible);
   const element = (tag, value, className) => {
@@ -11,14 +13,16 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
     if (className) node.className = className;
     return node;
   };
-  const button = (value, handler) => {
-    const node = element('button', value, 'text-button');
+  const button = (value, name, handler) => {
+    const node = element('button', '', 'text-button');
+    node.append(uiIcon(name), value);
     node.type = 'button';
     node.onclick = handler;
     return node;
   };
   const selected = new Set();
   let selecting = false;
+  let wordLimit = WORDS_PER_PAGE;
   const currentImports = () => getDB().imports.filter(entry => entry.language === getDB().settings.language);
   const count = n => n + (n === 1 ? ' Wort' : ' Wörter');
 
@@ -51,13 +55,13 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
   function updateSelection(words = visibleWords()) {
     const visibleSelected = words.filter(word => selected.has(word.id)).length;
     $('wordselect').setAttribute('aria-pressed', String(selecting));
-    $('wordselect').textContent = selecting ? 'Fertig' : 'Auswählen';
+    $('wordselect').querySelector('span').textContent = selecting ? 'Fertig' : 'Auswählen';
     show('wordbatchbar', selecting);
     $('wordselectedcount').textContent = count(selected.size) + ' ausgewählt' +
       (selected.size > visibleSelected ? ' · ' + (selected.size - visibleSelected) + ' außerhalb des Filters' : '');
     $('applywordbatch').disabled = !selected.size;
     $('selectvisiblewords').disabled = !words.length;
-    $('selectvisiblewords').textContent = words.length && visibleSelected === words.length ? 'Im Filter abwählen' : 'Alle im Filter';
+    $('selectvisiblewords').querySelector('span').textContent = words.length && visibleSelected === words.length ? 'Im Filter abwählen' : 'Alle im Filter';
   }
 
   function renderWords() {
@@ -77,15 +81,16 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
     const list = $('wordlist');
     list.classList.toggle('selecting', selecting);
     list.replaceChildren();
-    if (!words.length) list.append(element('p', 'Hier sind keine passenden Wörter. Ändere den Filter oder füge Wörter hinzu.', 'empty-state'));
-    for (const word of words) {
+    if (!words.length) list.append(element('p', 'Keine passenden Wörter.', 'empty-state'));
+    for (const word of words.slice(0,wordLimit)) {
       const row = element('article', '', 'word-row');
       const edit = element('button', '', 'word-edit');
       edit.append(element('strong', word.en), element('small', word.lesson + (word.topic ? ' · ' + word.topic : '')));
       edit.setAttribute('aria-label', selecting ? word.en + ' auswählen oder abwählen' : word.en + ' bearbeiten');
       const badge = element('span', isDifficult(word) ? 'Nochmal üben' : word.level >= 4 ? 'Sitzt sicher' : word.seen ? 'In Arbeit' : 'Neu',
         'word-state' + (isDifficult(word) ? ' difficult' : word.level >= 4 ? ' mastered' : ''));
-      const more = element('button', '⋯', 'icon-button word-more-button');
+      const more = element('button', '', 'icon-button word-more-button');
+      more.append(uiIcon('more'));
       more.type = 'button';
       more.setAttribute('aria-label', 'Aktionen für ' + word.en);
       more.setAttribute('aria-haspopup', 'dialog');
@@ -112,12 +117,14 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
       row.append(edit, element('span', word.de, 'word-translation'), badge, more);
       list.append(row);
     }
+    show('morewords',words.length > wordLimit);
     if ($('importhistorydialog').open) renderHistory();
   }
 
   function reset() {
     selected.clear();
     selecting = false;
+    wordLimit = WORDS_PER_PAGE;
     $('wordtest').value = '';
     $('wordimport').value = '';
     $('wordduplicates').checked = false;
@@ -170,7 +177,7 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
         count(entry.wordIds.filter(id => wordIds.has(id)).length), test?.name
       ].filter(Boolean).join(' · '), 'hint'));
       const actions = element('div', '', 'import-history-actions');
-      actions.append(button('Wörter anzeigen', () => {
+      actions.append(button('Wörter anzeigen', 'list', () => {
         $('importhistorydialog').close();
         reset();
         for (const id of ['wordsearch','filter','wordtopic']) $(id).value = '';
@@ -178,7 +185,7 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
         $('wordimport').value = entry.id;
         $('wordfiltersummary').closest('details').open = true;
         renderWords();
-      }), button('Import rückgängig', async () => {
+      }), button('Import rückgängig', 'undo', async () => {
         $('importhistorydialog').close();
         if (!await decision('Import rückgängig machen?', 'Die App entfernt die neu angelegten, unbenutzten Wörter und die Testzuordnungen dieses Imports. Gelernte oder bearbeitete Wörter und Wörter aus anderen Listen bleiben erhalten.',
           'Import rückgängig machen', 'Abbrechen') || db !== getDB()) return;
@@ -187,6 +194,19 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
           (result.kept ? ' ' + count(result.kept) + ' behalten.' : ''));
       }));
       row.append(actions);
+      const cards=importCardProgress(entry);
+      if(cards?.missing.length){
+        const status=element('p','','hint');
+        status.setAttribute('role','status');
+        const prepare=button('Lernkarten ergänzen','book',()=>{
+          prepareImportCards(entry,progress=>{
+            status.textContent=progress.ready+' von '+progress.total+' Lernkarten bereit.'+(progress.message?' '+progress.message:'');
+            prepare.disabled=progress.busy||!progress.missing.length;
+          });
+        });
+        actions.append(prepare);
+        row.append(status);
+      }
       list.append(row);
     }
   }
@@ -227,8 +247,18 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
     }
     renderWords();
   };
-  for (const id of ['filter','wordtopic','wordtest','wordimport','wordduplicates']) $(id).onchange = renderWords;
-  $('wordsearch').oninput = renderWords;
+  function filterWords() {
+    wordLimit = WORDS_PER_PAGE;
+    renderWords();
+  }
+  $('morewords').onclick = () => {
+    const firstNewRow = wordLimit;
+    wordLimit += WORDS_PER_PAGE;
+    renderWords();
+    $('wordlist').children[firstNewRow]?.querySelector('.word-edit').focus();
+  };
+  for (const id of ['filter','wordtopic','wordtest','wordimport','wordduplicates']) $(id).onchange = filterWords;
+  $('wordsearch').oninput = filterWords;
   $('importhistory').onclick = openHistory;
   $('importhistoryfromadd').onclick = openHistory;
   $('applywordbatch').onclick = () => {

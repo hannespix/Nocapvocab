@@ -4,6 +4,22 @@ export async function fetchEducation(word,language,meaning=''){
  if(unavailable)throw Error(unavailable);const key=JSON.stringify([language,word,meaning]);if(pending.has(key))return pending.get(key);
  const request=(async()=>{const response=await fetch('/api/education',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word,language,meaning}),signal:AbortSignal.timeout(40000)});const body=await response.json();if(!response.ok){if(['billing_required','configuration','signin','limit','unavailable'].includes(body.code))unavailable=body.message;throw Error(body.message||'Die Lernkarte konnte nicht geladen werden.');}return body.education;})();pending.set(key,request);try{return await request;}finally{pending.delete(key);}
 }
+export async function fetchImportCards(words,language){
+ const send=()=>fetch('/api/education',{
+  method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({words,language}),signal:AbortSignal.timeout(60000)
+ });
+ let response=await send();
+ const retryAfter=Number(response.headers.get('Retry-After'));
+ if(response.status===429&&retryAfter>0&&retryAfter<=60){
+  await new Promise(resolve=>setTimeout(resolve,(retryAfter+1)*1000));
+  response=await send();
+ }
+ const body=await response.json();
+ if(!response.ok)throw Error(body.message||'Lernkarten konnten gerade nicht erstellt werden.');
+ if(!Array.isArray(body.cards))throw Error('Die Lernkarten konnten nicht gelesen werden.');
+ return body.cards;
+}
 export function monolingualExample(example,translation){
  const text=example.trim(),de=translation.trim();if(!de)return text;
  for(const separator of [' – ',' — ',' - ',' / '])if(text.endsWith(separator+de))return text.slice(0,-(separator+de).length).trim();
@@ -34,5 +50,4 @@ export function renderEducation(container,info,language,speak){
  }
  if(current&&info.memoryTip){const more=add('details','','education-more');add('summary',fr?'Astuce mémo':'Memory tip','',more);const memory=add('p',info.memoryTip,'education-memory',more);memory.lang=language;}
  const help=add('details','','education-help');help.lang='de';add('summary','Deutsch anzeigen','',help);if(info.topic)add('p','Thema: '+info.topic,'education-label',help);add('p',current?info.explanationDe:info.explanation,'',help);add('p',info.exampleDe,'education-translation',help);const memoryDe=current?info.memoryTipDe:info.memoryTip;if(memoryDe)add('p',memoryDe,'',help);
- add('small',fr?'Fiche IA · Sens modifiable.':'AI learning card · Meaning editable.','education-note');
 }

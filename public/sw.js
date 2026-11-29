@@ -1,4 +1,4 @@
-const CACHE='vocaboo-sites-v19-capybara-arcade';
+const CACHE='vocaboo-sites-v20-guided-import';
 const ASSETS=['/', '/index.html', '/manifest.webmanifest?v=19', '/capybara-icon-192.png?v=19', '/capybara-icon-512.png?v=19', '/capybara-maskable-512.png?v=19', '/capybara.webp?v=19', '/capybara-portrait.webp', '/capybara-ride.webp', '/app.js', '/navigation.js', '/journey.js', '/journey-crew.webp', '/journey-world.webp', '/education.js', '/photo-import.js', '/import-files.js', '/bulk-import.js', '/word-management.js', '/word-collection.js', '/learning-core.js', '/wisdom.js', '/rewards.js', '/reward-copy.js', '/test-sharing-core.js', '/test-sharing.js', '/account-store.js', '/style.css', '/figtree-400.ttf', '/figtree-600.ttf', '/figtree-700.ttf', '/bricolagegrotesque-400.ttf', '/bricolagegrotesque-600.ttf', '/bricolagegrotesque-700.ttf'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('vocaboo-sites-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

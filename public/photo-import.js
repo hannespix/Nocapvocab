@@ -19,9 +19,16 @@ export function initImport({getDB, hasSession}) {
   const kinds = [...document.querySelectorAll('[data-photo-kind]')];
   const buttons = ['scan','takephoto','pickphoto','pickdocument','analyzetext','editastext','selectreview','clearreview'];
   let mode = 'photo', photoKind = 'list', review = null, reviewPage = 0, visibleRows = [];
-  let busy = false, previewUrl = null, selectedPhoto = null, pending = null;
+  let busy = false, previewUrl = null, selectedPhoto = null, pending = null, completed = false;
+  let skippedLines = [];
   let source = {type:'text', name:''};
   let generation = 0, abort = null;
+
+  function focusStep(id) {
+    if ($('import').classList.contains('hidden')) return;
+    $(id).focus({preventScroll:true});
+    $(id).scrollIntoView({block:'nearest'});
+  }
 
   function status(message, error = false) {
     $('scanstatus').textContent = message;
@@ -37,14 +44,23 @@ export function initImport({getDB, hasSession}) {
     }
     const learningLanguage = getDB()?.settings.language === 'fr' ? 'französische' : 'englische';
     $('photointro').textContent = photoKind === 'book'
-      ? 'Fotografiere eine '+learningLanguage+' Buchseite. Die KI schlägt Wörter und Wendungen mit Übersetzung und Beispiel vor.'
-      : 'Fotografiere eine Vokabelliste. Die erkannten Wortpaare kannst du vor dem Speichern korrigieren.';
+      ? 'Fotografiere eine '+learningLanguage+' Buchseite.'
+      : 'Fotografiere eine Liste mit Wortpaaren.';
+    show('importsource', !review && !pending && !completed);
+    show('importdone', completed);
     show('photoentry', mode === 'photo');
     show('documententry', mode === 'file');
-    show('manualentry', mode === 'text' && !review);
+    show('manualentry', mode === 'text');
+    [...$('importsteps').children].forEach((step, index) => {
+      const active = completed ? 2 : review ? 1 : 0;
+      if (index === active) step.setAttribute('aria-current','step');
+      else step.removeAttribute('aria-current');
+      step.classList.toggle('done',index < active);
+    });
   }
 
   function renderProgress() {
+    renderMode();
     show('stopbulk', busy && !!pending);
     show('resumebulk', !busy && !!pending);
     show('reviewpartial', !busy && !!pending?.results.size);
@@ -73,7 +89,7 @@ export function initImport({getDB, hasSession}) {
   function refreshMatches() {
     const db = getDB();
     if (!db) return;
-    if (mode === 'photo') renderMode();
+    renderMode();
     const match = matchIndex(db.words, db.settings.language);
     const seen = new Set();
     let duplicates = 0, similar = 0;
@@ -97,8 +113,8 @@ export function initImport({getDB, hasSession}) {
       }
       const complete = review.filter(row => row.en.trim() && row.de.trim());
       selected = complete.filter(row => row.checked).length;
-      $('selectreview').textContent = complete.length && selected === complete.length
-        ? 'Alle abwählen' : 'Alle vollständigen auswählen';
+      $('selectreview').querySelector('span').textContent = complete.length && selected === complete.length
+        ? 'Alle abwählen' : 'Alle auswählen';
       $('reviewstats').textContent = [selected + ' ausgewählt',
         duplicates ? duplicates + ' bereits vorhanden oder doppelt' : '', similar ? similar + ' ähnlich' : '']
         .filter(Boolean).join(' · ');
@@ -113,8 +129,10 @@ export function initImport({getDB, hasSession}) {
         parsed.invalid.length ? parsed.invalid.length + ' Zeilen ohne Wortpaar' : ''
       ].filter(Boolean).join(' · ') : '';
     }
-    $('save').disabled = busy || !!pending || !selected;
-    $('savereview').disabled = $('save').disabled;
+    $('reviewtext').disabled = busy || !selected;
+    $('analyzetext').disabled = busy || !$('pairs').value.trim();
+    $('save').disabled = busy || !review || !!pending || !selected;
+    $('save').querySelector('span').textContent = selected ? selected + (selected === 1 ? ' Wort speichern' : ' Wörter speichern') : 'Wörter speichern';
   }
 
   function clearReview() {
@@ -141,14 +159,29 @@ export function initImport({getDB, hasSession}) {
     generation++;
     abort?.abort();
     pending = null;
+    completed = false;
+    skippedLines = [];
     source = {type:'text', name:''};
     hidePhoto();
     $('pairs').value = '';
     $('importname').value = '';
+    $('saved').textContent = '';
+    $('saveerror').textContent = '';
+    show('learnimported', false);
+    $('learnimported').disabled = false;
+    delete $('importcards').dataset.entry;
+    show('importcards', false);
     show('signinbox', false);
     clearReview();
     status('');
     setBusy(false);
+  }
+
+  function saveComplete() {
+    reset();
+    completed = true;
+    renderMode();
+    focusStep('importdonetitle');
   }
 
   function renderRows() {
@@ -227,8 +260,8 @@ export function initImport({getDB, hasSession}) {
     $('reviewtitle').textContent = result.pairs.length.toLocaleString('de-DE') + ' Wortpaare prüfen';
     renderMode();
     renderRows();
-    status((file.name ? file.name + ' · ' : '') + result.pairs.length.toLocaleString('de-DE') + ' Wortpaare gefunden.' +
-      (uncertain ? ' ' + uncertain + ' unsichere zunächst abgewählt.' : ''));
+    status(uncertain ? uncertain + ' unsichere Wortpaare sind abgewählt.' : '');
+    focusStep('reviewtitle');
   }
 
   async function mayUseAI(signal) {
@@ -499,6 +532,16 @@ export function initImport({getDB, hasSession}) {
   useFileInput('photo', file => selectPhoto(file,'photo'));
   useFileInput('documentfile', selectDocument);
   $('pairs').oninput = refreshMatches;
+  $('reviewtext').onclick = () => {
+    const text = $('pairs').value;
+    const parsed = parsePairs(text);
+    if (!parsed.pairs.length) return;
+    const lines = text.split(/\r?\n/);
+    skippedLines = parsed.invalid.map(index => lines[index-1]);
+    const warnings = skippedLines.length
+      ? [skippedLines.length + (skippedLines.length === 1 ? ' Zeile' : ' Zeilen') + ' ohne Wortpaar. Öffne „Auswahl bearbeiten“, um den Text zu korrigieren.'] : [];
+    renderReview({pairs:asRows(parsed.pairs), warnings}, {type:'text',name:''});
+  };
   $('analyzetext').onclick = () => {
     const value = $('pairs').value.trim();
     if (!value) return $('pairs').focus();
@@ -519,16 +562,12 @@ export function initImport({getDB, hasSession}) {
   $('onlyuncertain').onchange = () => { reviewPage = 0; renderRows(); };
   $('reviewprev').onclick = () => { if (reviewPage > 0) reviewPage--; renderRows(); };
   $('reviewnext').onclick = () => { reviewPage++; renderRows(); };
-  $('reviewoptions').onclick = () => {
-    $('importtest').closest('.import-save').open = true;
-    $('importtest').closest('.import-test-option').open = true;
-    $('importtest').focus({preventScroll:false});
-  };
-  $('savereview').onclick = () => { $('save').click(); if ($('saved').textContent) $('saved').scrollIntoView({block:'nearest'}); };
   $('clearreview').onclick = () => { if (confirm('Die noch nicht gespeicherte Vorschau verwerfen?')) reset(); };
+  $('importagain').onclick = () => { reset(); focusStep('import-title'); };
   $('editastext').onclick = () => {
-    const value = getPairs().map(pair => pair.slice(0,2).join(' ; ')).join('\n');
+    const value = [...getPairs().map(pair => pair.slice(0,2).join(' ; ')), ...skippedLines].join('\n');
     mode = 'text';
+    skippedLines = [];
     $('pairs').value = value;
     clearReview();
     $('pairs').focus();
@@ -536,7 +575,7 @@ export function initImport({getDB, hasSession}) {
 
   renderMode();
   return {
-    reset, refreshMatches, source:() => source, isBusy:() => busy, hasReview:() => !!review,
+    reset, saveComplete, refreshMatches, source:() => source, isBusy:() => busy, hasReview:() => !!review,
     getPairs, hasDraft:() => !!review || !!pending || !!$('pairs').value.trim()
   };
 }
