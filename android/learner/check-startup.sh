@@ -62,7 +62,7 @@ for attempt in {1..8}; do
         tap_control 'Konfetti testen'
         tap_control 'Weiter'
         vibrations=$(adb shell dumpsys vibrator_manager)
-        if ! grep -F "$app" <<< "$vibrations" | grep -Eq 'FINISHED|RUNNING'; then
+        if ! grep -F "$app" <<< "$vibrations" | grep -Eiq '\|[[:space:]]*finished[[:space:]]*\|.*usage: TOUCH'; then
             echo 'No completed reward vibration was recorded by Android.'
             grep -F "$app" <<< "$vibrations" || true
             exit 1
