@@ -60,6 +60,17 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Build unsigned bundle for initial Play setup
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.signing.outputs.ready == 'false'
+        run: ./gradlew --no-daemon --console=plain lintRelease bundleRelease
+      - name: Save unsigned bundle for local signing
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.signing.outputs.ready == 'false'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: NoCapVocab-unsigned-bundle-${{ github.run_number }}-${{ github.run_attempt }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
       - name: Build signed APK and Play App Bundle
         if: steps.signing.outputs.ready == 'true'
         env:
