@@ -6,7 +6,7 @@ function pagesLabel(start, end) {
   return end - start === 1 ? 'Seite ' + (start + 1) : 'Seiten ' + (start + 1) + '–' + end;
 }
 
-export async function pdfSections(file, PDFDocument) {
+export async function pdfSections(file, PDFDocument, ranges) {
   const original = await PDFDocument.load(await file.arrayBuffer(), {updateMetadata:false}).catch(() => {
     throw Error('Das PDF lässt sich nicht lesen. Prüfe, ob es beschädigt oder mit einem Passwort geschützt ist.');
   });
@@ -30,7 +30,128 @@ export async function pdfSections(file, PDFDocument) {
       }
     };
   }
-  return Array.from({length:Math.ceil(count / 2)}, (_, index) => section(index * 2, Math.min(count, index * 2 + 2)));
+  return ranges
+    ? ranges.map(([start,end]) => section(start,end))
+    : Array.from({length:Math.ceil(count / 2)}, (_, index) => section(index * 2, Math.min(count, index * 2 + 2)));
+}
+
+function pdfRows(items) {
+  const text = items.filter(item => item.str?.trim());
+  if (text.some(({str,dir,transform}) => /[\uFFFD\uE000-\uF8FF]/u.test(str) ||
+    dir !== 'ltr' || Math.abs(transform[1]) > .5 || Math.abs(transform[2]) > .5)) return [];
+  text.sort((a,b) => b.transform[5] - a.transform[5]);
+  const rows = [];
+  for (const item of text) {
+    const y = item.transform[5], previous = rows.at(-1);
+    if (previous && previous.y - y <= 2) previous.items.push(item);
+    else rows.push({y,items:[item]});
+  }
+  return rows.map(({y,items}) => {
+    const cells = [];
+    for (const {str,width,transform:[,,,,x]} of items.sort((a,b) => a.transform[4] - b.transform[4])) {
+      const cell = cells.at(-1);
+      if (!cell || x - cell.end >= 14) cells.push({x,end:x+width,text:str.trim()});
+      else {
+        const spacer = /\s$/.test(cell.text) || /^\s/.test(str) || x - cell.end > 1 ? ' ' : '';
+        cell.text += spacer + str.trim();
+        cell.end = Math.max(cell.end,x+width);
+      }
+    }
+    return {y,cells};
+  });
+}
+
+function pdfTable(rows, language, previous) {
+  const label = cell => cell.text.toLowerCase().replace(/[:.]+$/u,'').trim();
+  const sourceHeader = language === 'fr' ? /^(fr|français|french|französisch)$/u : /^(en|anglais|englisch|english)$/u;
+  const germanHeader = /^(de|deutsch|german|allemand)$/u;
+  let layout, start = 0;
+  for (const [index,{cells}] of rows.slice(0,6).entries()) {
+    const names = cells.map(label);
+    const german = names.findIndex(name => germanHeader.test(name));
+    const source = names.findIndex(name => sourceHeader.test(name));
+    const verbs = language === 'en' && names.length === 4 && german === 3 &&
+      /^(base form|infinitive|infinitiv|grundform)$/u.test(names[0]) &&
+      /^(simple past|past simple)$/u.test(names[1]) && names[2] === 'past participle';
+    if (verbs || names.length === 2 && source >= 0 && german >= 0) {
+      if (rows.slice(0,index).some(row => row.cells.length > 1)) return null;
+      layout = {x:cells.map(cell => cell.x),german,source:verbs ? [0,1,2] : [source]};
+      start = index + 1;
+      break;
+    }
+  }
+  layout ||= previous;
+  const data = rows.slice(start);
+  if (!layout || !data.length || data.some(({cells}) => cells.length !== layout.x.length ||
+    cells.some(({x,text},index) => Math.abs(x-layout.x[index]) > 6 || text.length > 250))) return null;
+  return {layout,pairs:data.map(({cells}) => [
+    layout.source.map(index => cells[index].text).join(' – '), cells[layout.german].text
+  ])};
+}
+
+// Only consistent, labelled tables bypass recognition. Text with an unclear layout
+// goes to the existing analyser, and pages with images retain their original PDF.
+export async function pdfImportParts(file, {pdfjs, loadPdfLib, language, signal, onPage}) {
+  const task = pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()), isEvalSupported:false, useWasm:false, verbosity:0});
+  const cancel = () => { task.destroy().catch(() => {}); };
+  signal?.addEventListener('abort',cancel,{once:true});
+  const pages = [];
+  let priorTable;
+  const imageOps = new Set(Object.entries(pdfjs.OPS).filter(([name]) => /^paint.*Image/.test(name)).map(([,id]) => id));
+  try {
+    signal?.throwIfAborted();
+    const doc = await task.promise;
+    for (let number = 1; number <= doc.numPages; number++) {
+      signal?.throwIfAborted();
+      onPage?.(number,doc.numPages);
+      const page = await doc.getPage(number);
+      let part;
+      try {
+        if (page.rotate % 360 === 0) {
+          const content = await page.getTextContent();
+          const rows = pdfRows(content.items).filter(({y,cells}) => !(y-page.view[1] < 38 &&
+            cells.length === 1 && /^(?:seite\s+)?\d+(?:\s*\/\s*\d+)?$/iu.test(cells[0].text)));
+          const enoughText = rows.length >= 2 && rows.reduce((sum,row) =>
+            sum + row.cells.reduce((n,cell) => n+cell.text.length,0), 0) >= 24;
+          if (enoughText && !(await page.getOperatorList()).fnArray.some(op => imageOps.has(op))) {
+            const table = pdfTable(rows,language,priorTable);
+            part = table ? {pairs:table.pairs,layout:table.layout}
+              : {text:rows.map(row => row.cells.map(cell => cell.text).join('\t')).join('\n')};
+          }
+        }
+      } catch {
+        signal?.throwIfAborted();
+      } finally {
+        page.cleanup();
+      }
+      pages.push(part || {});
+      priorTable = part?.layout;
+    }
+  } catch {
+    signal?.throwIfAborted();
+    return pdfSections(file,await loadPdfLib());
+  } finally {
+    signal?.removeEventListener('abort',cancel);
+    await task.destroy().catch(() => {});
+  }
+  if (!pages.length) throw Error('Das PDF enthält keine Seiten.');
+  const ordered = [], ranges = [];
+  for (let index=0;index<pages.length;) {
+    const start = index, page = pages[index++];
+    if (page.pairs) {
+      ordered.push({pairs:page.pairs,label:pagesLabel(start,index)});
+    } else if (page.text) {
+      const text = [page.text];
+      while (pages[index]?.text && index-start < 4) text.push(pages[index++].text);
+      ordered.push(...textSections(text.join('\n'),pagesLabel(start,index)));
+    } else {
+      if (index < pages.length && !pages[index].pairs && !pages[index].text) index++;
+      ordered.push(ranges.length);
+      ranges.push([start,index]);
+    }
+  }
+  const scans = ranges.length ? await pdfSections(file,await loadPdfLib(),ranges) : [];
+  return ordered.map(part => typeof part === 'number' ? scans[part] : part);
 }
 
 function splitAtBoundary(text, ceiling) {

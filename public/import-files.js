@@ -2,6 +2,8 @@ export const FILE_SIZE_LIMIT = 6_000_000;
 export const BULK_FILE_LIMIT = 25_000_000;
 export const MAX_IMPORT_PAIRS = 10_000;
 export const DOCUMENT_PAIRS_PER_SECTION = 250;
+export const IMPORT_CONCURRENCY = 3;
+export const CARD_IMPORT_BATCH = 20;
 export const DOCUMENT_TYPES = {
   pdf:'application/pdf', doc:'application/msword',
   docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

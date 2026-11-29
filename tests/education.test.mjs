@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {readFileSync} from 'node:fs';
 import {handleEducation,educationRequest} from '../server/enrich.js';import {newDatabase,migrateDatabase,cleanEducation} from '../public/learning-core.js';
+import {CARD_IMPORT_BATCH} from '../public/import-files.js';
 function database(){const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('../drizzle/0000_scan_limits.sql',import.meta.url),'utf8').replace('--> statement-breakpoint',''));return {sqlite,prepare(sql){return {bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args),run:async()=>sqlite.prepare(sql).run(...args)}}}}};}
 function request(body={word:'test',language:'en'},headers={}){return new Request('https://app.example/api/education',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://app.example','oai-authenticated-user-id':'person-1',...headers},body:JSON.stringify(body)});}
 const fixture={valid:true,verbType:'none',translation:'Testübersetzung',topic:'Testthema',partOfSpeech:'Testwortart',explanation:'Simple fixture explanation.',explanationDe:'Prüfdaten für die strukturierte Lernkarte.',memoryTipDe:'Prüfmerkmal.',example:'Example fixture.',exampleDe:'Beispieldaten.',memoryTip:'Prüfmerkmal.',forms:[{label:'Testform',text:'Testwert'}]};
@@ -20,7 +21,7 @@ test('import batches preserve the requested meaning and ignore invalid or repeat
   return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(answer)}]}]}));
  });
  const env={DB,OPENAI_API_KEY:'test'};
- assert.equal((await handleEducation(request({language:'en',words:Array(11).fill(words[0])}),env)).status,400);
+ assert.equal((await handleEducation(request({language:'en',words:Array(CARD_IMPORT_BATCH+1).fill(words[0])}),env)).status,400);
  const response=await handleEducation(request({language:'en',words}),env);
  assert.equal(response.status,200);
  const {cards}=await response.json();

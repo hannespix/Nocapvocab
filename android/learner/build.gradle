@@ -61,6 +61,9 @@ tasks.register('copyLearnerAssets', Sync) {
     into('vendor') {
         from(rootProject.file('../node_modules/pdf-lib/dist/pdf-lib.esm.min.js')) { rename { 'pdf-lib.js' } }
         from(rootProject.file('../node_modules/pdf-lib/LICENSE.md')) { rename { 'pdf-lib-license.txt' } }
+        from(rootProject.file('../node_modules/pdfjs-dist/build/pdf.min.mjs')) { rename { 'pdf-text.js' } }
+        from(rootProject.file('../node_modules/pdfjs-dist/build/pdf.worker.min.mjs')) { rename { 'pdf-text-worker.js' } }
+        from(rootProject.file('../node_modules/pdfjs-dist/LICENSE')) { rename { 'pdf-text-license.txt' } }
         from(rootProject.file('../node_modules/fflate/esm/browser.js')) { rename { 'fflate.js' } }
         from(rootProject.file('../node_modules/fflate/LICENSE')) { rename { 'fflate-license.txt' } }
     }

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PDFDocument} from 'pdf-lib';
-import {pdfSections, textSections} from '../public/bulk-import.js';
+import {PDFDocument, StandardFonts} from 'pdf-lib';
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+import {pdfImportParts, pdfSections, textSections} from '../public/bulk-import.js';
 import {newDatabase, migrateDatabase} from '../public/learning-core.js';
-import {saveWordImport,undoWordImport} from '../public/word-management.js';
+import {handwritingSuggestions,saveWordImport,undoWordImport} from '../public/word-management.js';
 import {tablePairs} from '../public/import-files.js';
 
 test('large PDFs are divided into sections covering every page in source order', async () => {
@@ -41,6 +42,73 @@ test('1200 structured rows and long pasted text can be imported in one operation
   assert.ok(Buffer.byteLength(serialized)<1_200_000);
   db=migrateDatabase(JSON.parse(serialized));
   assert.deepEqual(undoWordImport(db,saved.entry.id),{deleted:1200,kept:0,unlinked:1200});
+});
+
+test('744 PDF word pairs preserve both columns and source order without an AI section', async () => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const expected = Array.from({length:744},(_,i) => ['English term '+i,'Deutsches Wort '+i]);
+  const draw = (page,text,x,y) => page.drawText(text,{font,size:11,x,y});
+  for (let start=0;start<expected.length;start+=31) {
+    const page = doc.addPage([600,800]);
+    if (!start) {
+      draw(page,'Deutsch',50,754);
+      draw(page,'Englisch',330,754);
+    }
+    for (const [row,[en,de]] of expected.slice(start,start+31).entries()) {
+      draw(page,de,50,730-row*20);
+      draw(page,en,330,730-row*20);
+    }
+    draw(page,'Seite '+(start/31+1),270,24);
+  }
+  const file = new Blob([await doc.save()]);
+  const parts = await pdfImportParts(file,{pdfjs,language:'en',
+    loadPdfLib:() => assert.fail('A labelled digital table should not need PDF vision.')});
+  assert.deepEqual(parts.flatMap(part => part.pairs),expected);
+  assert.ok(parts.every(part => !part.text && !part.read));
+});
+
+test('unclear PDF text and illustrated pages remain in the analysis path', async () => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const ordinary = doc.addPage([600,800]);
+  const illustrated = doc.addPage([610,800]);
+  for (const page of [ordinary,illustrated]) {
+    page.drawText('A chapter with some readable text',{font,size:12,x:40,y:710});
+    page.drawText('The second line should also be preserved.',{font,size:12,x:40,y:685});
+  }
+  const image = await doc.embedPng('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+pUuoAAAAASUVORK5CYII=');
+  illustrated.drawImage(image,{x:40,y:360,width:420,height:245});
+  const parts = await pdfImportParts(new Blob([await doc.save()]),{pdfjs,language:'en',loadPdfLib:() => PDFDocument});
+  assert.match(parts[0].text,/second line should also be preserved/);
+  assert.equal(parts[1].label,'Seite 2');
+  const original = await PDFDocument.load(await (await parts[1].read()).arrayBuffer());
+  assert.equal(original.getPageCount(),1);
+  assert.equal(original.getPage(0).getWidth(),610);
+});
+
+test('handwriting corrections require an uncertain row and one matching counterpart', () => {
+  const words = [
+    {en:'journey',de:'Reise',language:'en'},
+    {en:'colour',de:'Farbe',language:'en'},
+    {en:'dine',de:'essen',language:'en'},
+    {en:'dine',de:'speisen',language:'en'},
+    {en:'bite',de:'essen',language:'en'},
+    {en:'école',de:'Schule',language:'fr'}
+  ];
+  const pairs = [
+    {en:'joumey',de:'Reise',uncertain:true,note:'Buchstaben schwer zu lesen.'},
+    {en:'color',de:'Farbe',uncertain:false},
+    {en:'dite',de:'essen',uncertain:true},
+    {en:'joumey',de:'',uncertain:true},
+    {en:'ecole',de:'Schule',uncertain:true}
+  ];
+  const review = handwritingSuggestions(pairs,words,'en');
+  assert.equal(review[0].en,'journey');
+  assert.equal(review[0].uncertain,true);
+  assert.match(review[0].note,/joumey.*journey/);
+  assert.deepEqual(review.slice(1),pairs.slice(1));
+  assert.equal(handwritingSuggestions([pairs[4]],words,'fr')[0].en,'école');
 });
 
 test('book-page vocabulary preserves its contextual example across account sync',()=>{

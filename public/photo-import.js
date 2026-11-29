@@ -1,8 +1,8 @@
 import {apiFetch} from './platform.js';
 import {parsePairs} from './learning-core.js';
-import {DOCUMENT_TYPES, FILE_SIZE_LIMIT, BULK_FILE_LIMIT, extensionOf, isTableText, tablePairs} from './import-files.js';
-import {isModernOffice, officeSections, pdfSections, textSections} from './bulk-import.js';
-import {matchIndex, pairKey} from './word-management.js';
+import {DOCUMENT_TYPES, FILE_SIZE_LIMIT, BULK_FILE_LIMIT, IMPORT_CONCURRENCY, extensionOf, isTableText, tablePairs} from './import-files.js';
+import {isModernOffice, officeSections, pdfImportParts, pdfSections, textSections} from './bulk-import.js';
+import {handwritingSuggestions, matchIndex, pairKey} from './word-management.js';
 
 const PAGE_SIZE = 24;
 const asRows = pairs => pairs.map(([en,de]) => ({en,de,uncertain:false}));
@@ -219,7 +219,8 @@ export function initImport({getDB, hasSession, aiEnabled}) {
         input.value = row[side];
         input.maxLength = 500;
         input.autocomplete = 'off';
-        input.spellcheck = false;
+        input.lang = side === 'de' ? 'de-DE' : language === 'Französisch' ? 'fr-FR' : 'en-GB';
+        input.spellcheck = original.uncertain;
         input.setAttribute('aria-label', caption + ' Wortpaar ' + (index + 1));
         input.oninput = () => { row[side] = input.value; refreshMatches(); };
         label.append(input);
@@ -380,6 +381,7 @@ export function initImport({getDB, hasSession, aiEnabled}) {
       catch { throw Error('Dieses Bild konnte nicht gelesen werden. Bitte JPG, PNG oder WebP verwenden.'); }
       signal.throwIfAborted();
       const result = await recognize({image,book}, signal);
+      if (!book) result.pairs = handwritingSuggestions(result.pairs,getDB().words,getDB().settings.language);
       renderReview(result, {type:book ? 'book' : type, name:book ? 'Buchseite vom ' + new Date().toLocaleDateString('de-DE') : file.name});
     }, book ? 'Die KI liest die Buchseite und übersetzt die Wörter im Kontext …' : 'Bild wird gelesen …');
   }
@@ -399,11 +401,20 @@ export function initImport({getDB, hasSession, aiEnabled}) {
     scanPhoto();
   }
 
-  function addResults(batch, pairs) {
-    for (const pair of pairs) {
+  function compareOrder(one,two) {
+    for(let i=0;i<Math.min(one.length,two.length);i++)if(one[i]!==two[i])return one[i]-two[i];
+    return one.length-two.length;
+  }
+
+  function addResults(batch, pairs, order) {
+    for (const [index,pair] of pairs.entries()) {
       const key = pairKey(pair.en,pair.de);
       const existing = batch.results.get(key);
-      if (!existing || existing.uncertain && !pair.uncertain) batch.results.set(key,pair);
+      const position = [...order,index];
+      if (!existing || existing.pair.uncertain && !pair.uncertain ||
+          existing.pair.uncertain === pair.uncertain && compareOrder(position,existing.position)<0) {
+        batch.results.set(key,{pair,position});
+      }
     }
   }
 
@@ -414,8 +425,23 @@ export function initImport({getDB, hasSession, aiEnabled}) {
     if (batch.missing.length) warnings.unshift('Bitte prüfe ' + batch.missing.length + ' Abschnitt(e). Keine vollständigen Ergebnisse für ' +
       batch.missing.slice(0, 6).join(', ') + (batch.missing.length > 6 ? ' und weitere.' : '.'));
     if (partial) warnings.unshift('Teilimport. ' + batch.parts.length + ' Abschnitt(e) wurden noch nicht verarbeitet.');
+    const pairs = [...batch.results.values()].sort((a,b) => compareOrder(a.position,b.position)).map(result => result.pair);
     renderProgress();
-    renderReview({pairs:[...batch.results.values()],warnings}, batch.file);
+    renderReview({pairs,warnings}, batch.file);
+  }
+
+  async function analyzeSection(section, batch, signal) {
+    const input = section.text !== undefined ? {text:section.text}
+      : {document:{extension:section.extension || 'pdf',base64:await base64(await section.read())}};
+    signal.throwIfAborted();
+    try {
+      return await recognize({...input,suggest:batch.suggest},signal);
+    } catch (error) {
+      if (!error.retryAfter) throw error;
+      status('Die KI ist ausgelastet. Der Import läuft gleich weiter …');
+      await wait(Math.min(65,error.retryAfter+1)*1000,signal);
+      return recognize({...input,suggest:batch.suggest},signal);
+    }
   }
 
   async function processBulk(signal) {
@@ -423,52 +449,57 @@ export function initImport({getDB, hasSession, aiEnabled}) {
     const batch = pending;
     while (batch.parts.length) {
       signal.throwIfAborted();
-      const section = batch.parts[0];
-      const progress = () => 'Abschnitt ' + (batch.completed+1) + ' von ' + (batch.completed+batch.parts.length) +
-        ' · ' + section.label + ' · ' + batch.results.size.toLocaleString('de-DE') + ' Wortpaare';
-      status(progress());
-      let result;
-      try {
-        const input = section.text !== undefined ? {text:section.text}
-          : {document:{extension:section.extension || 'pdf',base64:await base64(await section.read())}};
-        signal.throwIfAborted();
-        try {
-          result = await recognize({...input,suggest:batch.suggest}, signal);
-        } catch (error) {
-          if (!error.retryAfter) throw error;
-          status(progress() + ' · Warte auf die KI …');
-          await wait(Math.min(65,error.retryAfter+1)*1000, signal);
-          result = await recognize({...input,suggest:batch.suggest}, signal);
+      const wave = batch.parts.slice(0,IMPORT_CONCURRENCY);
+      status(batch.completed + ' von ' + (batch.completed+batch.parts.length) + ' Abschnitten gelesen · ' +
+        batch.results.size.toLocaleString('de-DE') + ' Wortpaare');
+      const outcomes = await Promise.allSettled(wave.map(({section}) => analyzeSection(section,batch,signal)));
+      const remaining = [];
+      let failure;
+      for (const [index,outcome] of outcomes.entries()) {
+        const task = wave[index], {section,order} = task;
+        const error = outcome.status === 'rejected' ? outcome.reason : null;
+        const result = outcome.status === 'fulfilled' ? outcome.value : null;
+        if (error && !error.split && error.code !== 'unreadable') {
+          remaining.push(task);
+          failure ||= error;
+          continue;
         }
-      } catch (error) {
-        if (!error.split && error.code !== 'unreadable') throw error;
-        const subdivisions = error.split ? section.split?.() || [] : [];
-        if (subdivisions.length) { batch.parts.splice(0,1,...subdivisions); continue; }
-        batch.missing.push(section.label);
+        if (result?.more || error?.split) {
+          const subdivisions = section.split?.() || [];
+          if (subdivisions.length) {
+            remaining.push(...subdivisions.map((part,i) => ({section:part,order:[...order,i]})));
+            continue;
+          }
+        }
+        if (error || result?.more || result?.quality === 'unreadable' && section.read) batch.missing.push(section.label);
+        if (result) {
+          const pairs = section.read && (section.extension || 'pdf') === 'pdf'
+            ? handwritingSuggestions(result.pairs,getDB().words,getDB().settings.language) : result.pairs;
+          addResults(batch,pairs,order);
+          for (const warning of result.warnings || []) batch.warnings.add(warning);
+        }
+        batch.completed++;
       }
-      if (result?.more) {
-        const subdivisions = section.split?.() || [];
-        if (subdivisions.length) { batch.parts.splice(0,1,...subdivisions); continue; }
-        batch.missing.push(section.label);
-      }
-      if (result) {
-        if (result.quality === 'unreadable' && section.read && !batch.missing.includes(section.label)) batch.missing.push(section.label);
-        addResults(batch,result.pairs);
-        for (const warning of result.warnings || []) batch.warnings.add(warning);
-      }
-      batch.parts.shift();
-      batch.completed++;
+      batch.parts = remaining.concat(batch.parts.slice(wave.length));
+      signal.throwIfAborted();
+      if (failure) throw failure;
     }
     finishBulk();
   }
 
   async function startBulk(parts, file, suggest, signal, localPairs = []) {
-    if (!parts.length) {
-      renderReview({pairs:asRows(localPairs)}, file);
+    pending = {parts:[],file,suggest,completed:0,results:new Map(),warnings:new Set(),missing:[]};
+    addResults(pending,asRows(localPairs),[-1]);
+    for (const [index,section] of parts.entries()) {
+      if (section.pairs) {
+        addResults(pending,asRows(section.pairs),[index]);
+        pending.completed++;
+      } else pending.parts.push({section,order:[index]});
+    }
+    if (!pending.parts.length) {
+      finishBulk();
       return;
     }
-    pending = {parts,file,suggest,completed:0,results:new Map(),warnings:new Set(),missing:[]};
-    addResults(pending,asRows(localPairs));
     renderProgress();
     await processBulk(signal);
   }
@@ -504,8 +535,12 @@ export function initImport({getDB, hasSession, aiEnabled}) {
         return startBulk(textSections(text),origin,suggest,signal);
       }
       if (extension === 'pdf') {
-        const {PDFDocument} = await import('/vendor/pdf-lib.js');
-        const parts = await pdfSections(file,PDFDocument);
+        const loadPdfLib = async () => (await import('/vendor/pdf-lib.js')).PDFDocument;
+        const pdfjs = await import('/vendor/pdf-text.js').catch(() => null);
+        if (pdfjs) pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdf-text-worker.js';
+        const parts = pdfjs ? await pdfImportParts(file,{pdfjs,loadPdfLib,language:getDB().settings.language,signal,
+          onPage(page,total) { if (page === 1 || page % 10 === 0) status('PDF wird gelesen · Seite ' + page + ' von ' + total); }
+        }) : await pdfSections(file,await loadPdfLib());
         signal.throwIfAborted();
         return startBulk(parts,origin,suggest,signal);
       }

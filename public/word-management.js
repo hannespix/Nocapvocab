@@ -36,6 +36,51 @@ export function matchIndex(words, language) {
   };
 }
 
+function nearHandwriting(read, saved) {
+  if (read === saved || Math.min(read.length,saved.length) < 4 || Math.abs(read.length-saved.length) > 1) return false;
+  const plain = value => value.normalize('NFD').replace(/\p{M}/gu,'');
+  if (plain(read) === plain(saved)) return true;
+  for (const [letters,glyph] of [['rn','m'],['vv','w'],['cl','d']]) {
+    if (read.replace(letters,glyph) === saved || saved.replace(letters,glyph) === read) return true;
+  }
+  let start = 0;
+  while (read[start] === saved[start]) start++;
+  const a = read.slice(start), b = saved.slice(start);
+  if (read.length === saved.length) {
+    return a.slice(1) === b.slice(1) ||
+      a.length >= 2 && a[0] === b[1] && a[1] === b[0] && a.slice(2) === b.slice(2);
+  }
+  return a.length > b.length ? a.slice(1) === b : a === b.slice(1);
+}
+
+export function handwritingSuggestions(pairs, words, language) {
+  const byEn = new Map(), byDe = new Map();
+  for (const word of words) {
+    if (languageOf(word) !== language) continue;
+    for (const [index,side] of [[byEn,'en'],[byDe,'de']]) {
+      const text = normalize(word[side]);
+      if (!index.has(text)) index.set(text,[]);
+      index.get(text).push(word);
+    }
+  }
+  return pairs.map(pair => {
+    if (!pair.uncertain || !pair.en || !pair.de) return pair;
+    const en = normalize(pair.en), de = normalize(pair.de);
+    const sameMeaning = byDe.get(de) || [];
+    if (sameMeaning.some(word => normalize(word.en) === en)) return pair;
+    const candidates = new Map();
+    for (const [words,side,before] of [[sameMeaning,'en',en],[byEn.get(en) || [],'de',de]]) {
+      for (const word of words) {
+        if (nearHandwriting(before,normalize(word[side]))) candidates.set(pairKey(word.en,word.de),{word,side});
+      }
+    }
+    if (candidates.size !== 1) return pair;
+    const {word,side} = candidates.values().next().value;
+    return {...pair,[side]:word[side],
+      note:'Vorschlag aus deinem Wortschatz: „'+pair[side]+'“ → „'+word[side]+'“. ' + (pair.note || '')};
+  });
+}
+
 export function duplicateGroups(words) {
   const groups = new Map();
   for (const word of words) {

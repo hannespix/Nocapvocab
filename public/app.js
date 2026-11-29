@@ -4,6 +4,7 @@ import {initMenu, uiIcon} from './navigation.js';
 import {initTestSharing} from './test-sharing.js';
 import {normalize,judgeAnswer,primaryEnglish,learningPool,roundWords,choiceAnswers,localDay,learningStreak,newWord,migrateDatabase,recordAnswer,journeyStatus,usesMastery,masteryPool,newMastery,roundAnswer,masteredCount,isMasteryConfirmation,advanceMastery} from './learning-core.js';
 import {fetchEducation,fetchImportCards,renderEducation,resetEducation} from './education.js';
+import {CARD_IMPORT_BATCH, IMPORT_CONCURRENCY} from './import-files.js';
 import {renderJourney} from './journey.js';
 import {rewardMoment,mistakeMoment} from './reward-copy.js';
 import {applyEffects,celebrate} from './rewards.js';
@@ -400,25 +401,34 @@ async function prepareImportCards(entry,update){
  let error='';
  try{
   update({...status,busy:true});
-  for(let position=0;position<status.missing.length;position+=10){
+  for(let position=0;position<status.missing.length;position+=CARD_IMPORT_BATCH*IMPORT_CONCURRENCY){
    if(!active())return;
-   const words=status.missing.slice(position,position+10);
-   const request=words.map(word=>({word:word.en,meaning:word.de}));
-   const cards=await fetchImportCards(request,entry.language);
+   const wave=[];
+   for(let offset=0;offset<IMPORT_CONCURRENCY;offset++){
+    const start=position+offset*CARD_IMPORT_BATCH;
+    const words=status.missing.slice(start,start+CARD_IMPORT_BATCH);
+    if(words.length)wave.push(words.map(word=>({id:word.id,word:word.en,meaning:word.de})));
+   }
+   const outcomes=await Promise.allSettled(wave.map(words=>fetchImportCards(
+    words.map(({word,meaning})=>({word,meaning})),entry.language)));
    if(!active())return;
    const currentWords=new Map(db.words.map(word=>[word.id,word]));
-   let changed=false;
-   for(const {index,education} of cards){
-    const original=words[index],expected=request[index];
-    const currentWord=currentWords.get(original?.id);
-    if(!education||!currentWord||currentWord.en!==expected?.word||currentWord.de!==expected.meaning||
-     (currentWord.language||'en')!==entry.language||hasCurrentEducation(currentWord))continue;
-    currentWord.education=education;
-    if(!currentWord.topic)currentWord.topic=education.topic;
-    changed=true;
+   let changed=false, failure;
+   for(const [batch,result] of outcomes.entries()){
+    if(result.status==='rejected'){failure ||= result.reason;continue;}
+    for(const {index,education} of result.value){
+     const expected=wave[batch][index];
+     const word=currentWords.get(expected?.id);
+     if(!education||!word||word.en!==expected.word||word.de!==expected.meaning||
+      (word.language||'en')!==entry.language||hasCurrentEducation(word))continue;
+     word.education=education;
+     if(!word.topic)word.topic=education.topic;
+     changed=true;
+    }
    }
    if(changed)persist();
    update({...importCardProgress(entry),busy:true});
+   if(failure)throw failure;
   }
  }catch(problem){error=problem.message;}
  finally{
@@ -436,9 +446,8 @@ function showImportCards(entry){
   $('importcardprogress').max=progress.total||1;
   $('importcardprogress').value=progress.ready;
   $('importcardstatus').textContent=progress.ready+' von '+progress.total+' Lernkarten bereit.'+
-   (progress.message?' '+progress.message:progress.busy?' Werden erstellt …':'');
+   (progress.message?' '+progress.message:progress.busy?' Weitere Karten werden im Hintergrund erstellt.':'');
   show('retryimportcards',!progress.busy&&!!progress.missing.length);
-  $('learnimported').disabled=progress.busy;
  };
  $('importcards').dataset.entry=entry.id;
  button.onclick=()=>prepareImportCards(entry,update);

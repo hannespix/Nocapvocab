@@ -13,6 +13,9 @@ await collectAssets('public');
 for(const [url,file,type] of [
  ['/vendor/pdf-lib.js','node_modules/pdf-lib/dist/pdf-lib.esm.min.js',types['.js']],
  ['/vendor/pdf-lib-license.txt','node_modules/pdf-lib/LICENSE.md',types['.txt']],
+ ['/vendor/pdf-text.js','node_modules/pdfjs-dist/build/pdf.min.mjs',types['.js']],
+ ['/vendor/pdf-text-worker.js','node_modules/pdfjs-dist/build/pdf.worker.min.mjs',types['.js']],
+ ['/vendor/pdf-text-license.txt','node_modules/pdfjs-dist/LICENSE',types['.txt']],
  ['/vendor/fflate.js','node_modules/fflate/esm/browser.js',types['.js']],
  ['/vendor/fflate-license.txt','node_modules/fflate/LICENSE',types['.txt']]
 ]){
@@ -21,7 +24,7 @@ for(const [url,file,type] of [
 const core=(await readFile('public/learning-core.js','utf8')).replace(/export /g,'');
 const account=(await readFile('server/account.js','utf8')).replace("import {migrateDatabase} from '../public/learning-core.js';",'').replace(/export /g,'');
 const challenges=(await readFile('server/challenges.js','utf8')).replace(/export /g,'');
-const education=(await readFile('server/enrich.js','utf8')).replace("import {cleanEducation} from '../public/learning-core.js';",'').replace(/export /g,'');
+const education=(await readFile('server/enrich.js','utf8')).replace(/^import \{.*\} from '.*';$/gm,'').replace(/export /g,'');
 const sharingCore=(await readFile('public/test-sharing-core.js','utf8')).replace(/import .*?;\n/g,'').replace(/export /g,'');
 const sharing=(await readFile('server/test-shares.js','utf8')).replace(/import .*?;\n/g,'').replace(/export /g,'');
 const importFiles=(await readFile('public/import-files.js','utf8')).replace(/export /g,'');
