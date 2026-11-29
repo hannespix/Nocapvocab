@@ -2,6 +2,9 @@ package de.pix.nocapvocab;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
@@ -15,8 +18,12 @@ import androidx.browser.trusted.TrustedWebActivityIntentBuilder;
 
 import com.google.androidbrowserhelper.trusted.TwaLauncher;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class MainActivity extends Activity {
     private static final Uri HOME = Uri.parse("https://nocapvocab.pixer.chatgpt.site/");
+    private static final Uri BROWSER_LOOKUP = Uri.parse("https://example.org/");
     private static final String TAG = "NoCapVocabLauncher";
     private static final long HANDOFF_TIMEOUT_MS = 3500;
 
@@ -61,8 +68,7 @@ public class MainActivity extends Activity {
         handedOff = false;
         openInBrowserButton.removeCallbacks(fallback);
         closeLauncher();
-        String browser = preferredBrowser != null ? preferredBrowser
-                : CustomTabsClient.getPackageName(this, null);
+        String browser = preferredBrowser != null ? preferredBrowser : findCustomTabsBrowser();
         if (browser != null) {
             CustomTabsIntent tab = new CustomTabsIntent.Builder().build();
             // Explicit package prevents the verified app link from reopening this Activity.
@@ -76,6 +82,19 @@ public class MainActivity extends Activity {
             }
         }
         status.setText(R.string.launch_unavailable_message);
+    }
+
+    private String findCustomTabsBrowser() {
+        // A new device may have a browser installed without a default VIEW handler.
+        Intent lookup = new Intent(Intent.ACTION_VIEW, BROWSER_LOOKUP)
+                .addCategory(Intent.CATEGORY_BROWSABLE);
+        List<String> packages = new ArrayList<>();
+        for (ResolveInfo match : getPackageManager().queryIntentActivities(
+                lookup, PackageManager.MATCH_DEFAULT_ONLY)) {
+            String packageName = match.activityInfo.packageName;
+            if (!getPackageName().equals(packageName)) packages.add(packageName);
+        }
+        return CustomTabsClient.getPackageName(this, packages);
     }
 
     private void closeLauncher() {
