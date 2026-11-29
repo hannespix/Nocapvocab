@@ -16,7 +16,8 @@ const challenges=(await readFile('server/challenges.js','utf8')).replace(/export
 const education=(await readFile('server/enrich.js','utf8')).replace("import {cleanEducation} from '../public/learning-core.js';",'').replace(/export /g,'');
 const sharingCore=(await readFile('public/test-sharing-core.js','utf8')).replace(/import .*?;\n/g,'').replace(/export /g,'');
 const sharing=(await readFile('server/test-shares.js','utf8')).replace(/import .*?;\n/g,'').replace(/export /g,'');
-const source=sharingCore+'\n'+sharing+'\n'+education+'\n'+challenges+'\n'+core+'\n'+account+'\n'+(await readFile('server/index.js','utf8')).replace("import {handleTestShares} from './test-shares.js';",'').replace("import {handleEducation} from './enrich.js';",'').replace("import {handleAccount} from './account.js';",'').replace("import {handleChallenge} from './challenges.js';",'');
+const importFiles=(await readFile('public/import-files.js','utf8')).replace(/export /g,'');
+const source=importFiles+'\n'+sharingCore+'\n'+sharing+'\n'+education+'\n'+challenges+'\n'+core+'\n'+account+'\n'+(await readFile('server/index.js','utf8')).replace("import {DOCUMENT_TYPES} from '../public/import-files.js';",'').replace("import {handleTestShares} from './test-shares.js';",'').replace("import {handleEducation} from './enrich.js';",'').replace("import {handleAccount} from './account.js';",'').replace("import {handleChallenge} from './challenges.js';",'');
 await rm('dist',{recursive:true,force:true});await mkdir('dist/server',{recursive:true});await mkdir('dist/.openai',{recursive:true});
 await writeFile('dist/server/index.js','const ASSETS='+JSON.stringify(assets)+';\n'+source);
 await cp('.openai/hosting.json','dist/.openai/hosting.json');

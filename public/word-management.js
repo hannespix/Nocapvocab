@@ -1,0 +1,230 @@
+import {newWord, normalize, primaryEnglish, judgeAnswer} from './learning-core.js';
+
+export const pairKey = (en, de) => JSON.stringify([normalize(en), normalize(de)]);
+const keyOf = word => pairKey(word.en, word.de);
+const importRelations = ['wordIds', 'createdIds', 'linkedIds'];
+const languageOf = word => word.language || 'en';
+const unique = values => [...new Set(values)];
+
+export function matchIndex(words, language) {
+  const exact = new Map();
+  const terms = new Map();
+  const meanings = new Map();
+  for (const word of words) {
+    if (languageOf(word) !== language) continue;
+    const key = keyOf(word);
+    const last = exact.get(key);
+    if (!last || last.seen < word.seen) exact.set(key, word);
+    const term = normalize(primaryEnglish(word.en)).replace(/^to /, '');
+    if (!terms.has(term)) terms.set(term, word);
+    const meaning = normalize(word.de);
+    if (!meanings.has(meaning)) meanings.set(meaning, []);
+    meanings.get(meaning).push(word);
+  }
+  return {
+    find(en, de) {
+      const match = exact.get(pairKey(en, de));
+      if (match) return {type:'exact', word:match};
+      const term = primaryEnglish(en).replace(/^to /i, '');
+      const similar = terms.get(normalize(term)) || (
+        language === 'en' && meanings.get(normalize(de))?.find(
+          word => judgeAnswer(term, primaryEnglish(word.en), language).variant
+        )
+      );
+      return similar ? {type:'similar', word:similar} : {type:'new'};
+    }
+  };
+}
+
+export function duplicateGroups(words) {
+  const groups = new Map();
+  for (const word of words) {
+    const key = languageOf(word) + keyOf(word);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(word);
+  }
+  return [...groups.values()].filter(group => group.length > 1);
+}
+
+export function saveWordImport(db, pairs, {name, source, lesson, topic, test, newTest}) {
+  const language = db.settings.language;
+  const matches = matchIndex(db.words, language);
+  const ids = new Set();
+  const createdIds = new Set();
+  const withinImport = new Map();
+  let duplicates = 0;
+  for (const [en, de, suggestedTopic] of pairs) {
+    const key = pairKey(en, de);
+    const match = matches.find(en, de);
+    let word = withinImport.get(key) || (match.type === 'exact' ? match.word : null);
+    if (word) {
+      duplicates++;
+    } else {
+      word = newWord(en, de, lesson, language);
+      word.topic = topic || suggestedTopic || '';
+      db.words.push(word);
+      createdIds.add(word.id);
+    }
+    withinImport.set(key, word);
+    ids.add(word.id);
+  }
+  if (newTest) {
+    test = {...newTest, id:crypto.randomUUID(), language, wordIds:[]};
+    db.tests.push(test);
+  }
+  const linkedIds = test ? [...ids].filter(id => !test.wordIds.includes(id)) : [];
+  if (test) test.wordIds.push(...linkedIds);
+  const entry = {
+    id:crypto.randomUUID(), language, name, source, date:Date.now(), wordIds:[...ids],
+    createdIds:[...createdIds], linkedIds, testId:test?.id || '', createdTest:!!newTest
+  };
+  if (ids.size) db.imports.unshift(entry);
+  return {entry, test, duplicates, added:createdIds.size};
+}
+
+export function retainWords(db, ids) {
+  const set = new Set(ids);
+  for (const entry of db.imports) entry.createdIds = entry.createdIds.filter(id => !set.has(id));
+}
+
+export function retainTest(db, testId) {
+  for (const entry of db.imports) if (entry.testId === testId) entry.createdTest = false;
+}
+
+export function removeTestWords(db, test, ids) {
+  const set = new Set(ids);
+  const removed = test.wordIds.filter(id => set.has(id));
+  test.wordIds = test.wordIds.filter(id => !set.has(id));
+  for (const entry of db.imports) if (entry.testId === test.id) {
+    entry.linkedIds = entry.linkedIds.filter(id => !set.has(id));
+  }
+  retainTest(db, test.id);
+  return removed.length;
+}
+
+export function removeCollectionWords(db, ids) {
+  const set = new Set(ids);
+  if (db.session?.items.some(item => set.has(item.id))) return null;
+  const deleted = db.words.map((word, index) => ({word, index})).filter(({word}) => set.has(word.id));
+  const tests = db.tests.map(test => ({id:test.id, ids:test.wordIds.filter(id => set.has(id))})).filter(t => t.ids.length);
+  const imports = db.imports.map(entry => ({
+    id:entry.id,
+    relations:importRelations.map(field => [field, entry[field].filter(id => set.has(id))])
+  })).filter(entry => entry.relations.some(([, ids]) => ids.length));
+  for (const {id} of imports) {
+    const entry = db.imports.find(row => row.id === id);
+    for (const field of importRelations) entry[field] = entry[field].filter(wordId => !set.has(wordId));
+  }
+  const recent = db.recentRound?.items.some(item => set.has(item.id)) ? db.recentRound : null;
+  db.words = db.words.filter(word => !set.has(word.id));
+  for (const {id} of tests) {
+    const test = db.tests.find(t => t.id === id);
+    test.wordIds = test.wordIds.filter(wordId => !set.has(wordId));
+  }
+  if (recent) db.recentRound = null;
+  return {count:deleted.length, restore() {
+    const present = new Set(db.words.map(word => word.id));
+    for (const {word, index} of deleted) if (!present.has(word.id)) db.words.splice(index, 0, word);
+    for (const {id, ids} of tests) {
+      const test = db.tests.find(t => t.id === id);
+      if (test) test.wordIds = unique([...test.wordIds, ...ids]);
+    }
+    for (const {id, relations} of imports) {
+      const entry = db.imports.find(row => row.id === id);
+      if (entry) for (const [field, wordIds] of relations) entry[field] = unique([...entry[field], ...wordIds]);
+    }
+    if (recent && !db.recentRound) db.recentRound = recent;
+  }};
+}
+
+export function undoWordImport(db, id) {
+  const index = db.imports.findIndex(entry => entry.id === id);
+  if (index < 0) return null;
+  const [entry] = db.imports.splice(index, 1);
+  const test = db.tests.find(t => t.id === entry.testId);
+  const othersForTest = test ? db.imports.filter(row => row.testId === test.id) : [];
+  let unlinked = 0;
+  if (test) {
+    const remove = new Set();
+    for (const wordId of entry.linkedIds) {
+      if (!test.wordIds.includes(wordId)) continue;
+      const successor = othersForTest.find(row => row.wordIds.includes(wordId));
+      if (successor) successor.linkedIds = unique([...successor.linkedIds, wordId]);
+      else remove.add(wordId);
+    }
+    test.wordIds = test.wordIds.filter(wordId => !remove.has(wordId));
+    unlinked = remove.size;
+    if (entry.createdTest) {
+      if (othersForTest.length) othersForTest[0].createdTest = true;
+      else if (!test.wordIds.length && db.session?.testId !== test.id) {
+        db.tests = db.tests.filter(t => t !== test);
+        if (db.settings.testId === test.id) db.settings.testId = '';
+      }
+    }
+  }
+  const used = new Set([...db.tests.flatMap(t => t.wordIds), ...(db.session?.items || []).map(item => item.id)]);
+  const deleted = new Set();
+  let kept = 0;
+  const words = new Map(db.words.map(word => [word.id, word]));
+  for (const wordId of entry.createdIds) {
+    const word = words.get(wordId);
+    if (!word) continue;
+    const successor = db.imports.find(row => row.wordIds.includes(wordId));
+    if (successor) successor.createdIds = unique([...successor.createdIds, wordId]);
+    if (word.seen || used.has(wordId) || successor) kept++;
+    else deleted.add(wordId);
+  }
+  db.words = db.words.filter(word => !deleted.has(word.id));
+  return {deleted:deleted.size, kept, unlinked};
+}
+
+export function mergeWordDuplicates(db, selectedIds) {
+  const selected = new Set(selectedIds);
+  const groups = duplicateGroups(db.words.filter(word => selected.has(word.id)));
+  const active = new Set(db.session?.items.map(item => item.id));
+  const replacements = new Map();
+  let skipped = 0;
+  for (const group of groups) {
+    if (group.some(word => active.has(word.id))) {
+      skipped += group.length;
+      continue;
+    }
+    group.sort((a, b) => b.seen - a.seen || b.level - a.level || b.due - a.due);
+    const [keep, ...rest] = group;
+    for (const word of rest) {
+      replacements.set(word.id, keep.id);
+      keep.level = Math.max(keep.level, word.level);
+      keep.due = keep.lastWrong || word.lastWrong ? 0 : Math.min(keep.due || Infinity, word.due || Infinity);
+      if (!Number.isFinite(keep.due)) keep.due = 0;
+      keep.lastWrong ||= word.lastWrong;
+      keep.seen += word.seen;
+      keep.mistakes += word.mistakes;
+      keep.travelDay = [keep.travelDay, word.travelDay].sort().at(-1);
+      keep.topic ||= word.topic;
+      keep.education ||= word.education;
+      for (const side of ['en', 'de']) {
+        keep.aliases[side] = unique([...keep.aliases[side], ...word.aliases[side]]).slice(0, 20);
+      }
+    }
+    retainWords(db, [keep.id]);
+  }
+  if (!replacements.size) return {merged:0, skipped};
+  const remap = ids => unique(ids.map(id => replacements.get(id) || id));
+  const keeperIds = new Set(replacements.values());
+  for (const test of db.tests) {
+    test.wordIds = remap(test.wordIds);
+    // A link after a merge may have multiple histories. Keep it until explicitly edited.
+    if (test.wordIds.some(id => keeperIds.has(id))) {
+      for (const entry of db.imports) if (entry.testId === test.id) {
+        entry.linkedIds = entry.linkedIds.filter(id => !replacements.has(id) && !keeperIds.has(id));
+      }
+    }
+  }
+  for (const entry of db.imports) {
+    entry.wordIds = remap(entry.wordIds);
+    entry.createdIds = entry.createdIds.filter(id => !replacements.has(id));
+  }
+  db.words = db.words.filter(word => !replacements.has(word.id));
+  if (db.recentRound?.items.some(item => replacements.has(item.id))) db.recentRound = null;
+  return {merged:replacements.size, skipped};
+}

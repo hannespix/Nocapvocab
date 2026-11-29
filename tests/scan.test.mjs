@@ -16,3 +16,36 @@ test('durable global daily cap stops provider requests',async t=>{let calls=0;t.
 test('minute cap persists across separate handler calls',async t=>{let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return successful();});const db=database();for(let n=0;n<LIMITS.minute;n++)assert.equal((await scan(request(),{DB:db,OPENAI_API_KEY:'test'})).status,200);assert.equal((await scan(request(),{DB:db,OPENAI_API_KEY:'test'})).status,429);assert.equal(calls,LIMITS.minute);db.sqlite.close();});
 test('unfinished or malformed AI output is never accepted',async t=>{t.mock.method(globalThis,'fetch',async()=>new Response(JSON.stringify({status:'incomplete',output:[]}),{status:200}));const db=database();assert.equal((await scan(request(),{DB:db,OPENAI_API_KEY:'test'})).status,422);db.sqlite.close();});
 test('service worker excludes API and sign-in routes from cache',()=>{const sw=readFileSync(new URL('../public/sw.js',import.meta.url),'utf8');assert.match(sw,/!ASSETS\.includes/);assert.doesNotMatch(sw,/ASSETS=\[[^\]]*(api\/|signin)/);});
+
+test('PDF extraction uses a validated inline document, French schema and topic suggestions',async t=>{
+ const document={extension:'pdf',base64:Buffer.from('%PDF-1.7\n% fixture').toString('base64')};
+ const result={pairs:[{en:'la poire',de:'Birne',note:'',uncertain:false,topic:'Küche'}],warnings:[],quality:'good'};
+ t.mock.method(globalThis,'fetch',async(_url,options)=>{
+  const payload=JSON.parse(options.body);
+  assert.equal(payload.store,false);
+  assert.match(payload.instructions,/Französisch/);
+  assert.match(payload.instructions,/„Vorschlag“/);
+  assert.ok(payload.text.format.schema.properties.pairs.items.required.includes('topic'));
+  assert.deepEqual(payload.input[0].content[1],{
+   type:'input_file', filename:'vocabulary.pdf', file_data:'data:application/pdf;base64,'+document.base64
+  });
+  return Response.json({status:'completed',output:[{content:[{type:'output_text', text:JSON.stringify(result)}]}]});
+ });
+ const db=database();
+ const response=await scan(request({document,suggest:true,language:'fr'}),{DB:db,OPENAI_API_KEY:'test'});
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),result);
+ db.sqlite.close();
+});
+
+test('scan rejects mismatched document formats and multiple input types before charging quota',async t=>{
+ t.mock.method(globalThis,'fetch',()=>{throw Error('must not call');});
+ const db=database();
+ for(const body of [
+  {document:{extension:'pdf',base64:Buffer.from('not a pdf').toString('base64')}},
+  {document:{extension:'zip',base64:Buffer.from('%PDF-1.7\n').toString('base64')}},
+  {text:'apple ; Apfel',image}
+ ])assert.equal((await scan(request(body),{DB:db,OPENAI_API_KEY:'test'})).status,400);
+ assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM scan_limits').get().n,0);
+ db.sqlite.close();
+});

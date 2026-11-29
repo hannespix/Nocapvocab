@@ -102,3 +102,86 @@ main{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
 @media(max-width:350px){.wordmark{font-size:20px}.wordmark img{width:26px;height:26px}.header-tools{gap:5px}.header-language{font-size:12px}.arcade-mascot{width:150px;height:150px}.hero-copy h1{font-size:46px}.hero-score{max-width:170px}.menu-heading{gap:8px}.menu-heading h2{font-size:20px}}
 .app-menu [data-menu-panel]>button.menu-entry{justify-content:space-between}
 .arcade-hero{overflow:hidden}.hero-copy,.mascot-stage{min-width:0}
+
+/* Keep collection actions out of the word rows until selection is enabled. */
+.collection-tools-inline,.import-history-actions,.review-controls {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px 16px;
+  align-items:center;
+}
+.collection-tools-inline button,.import-history-actions button,.review-controls button {
+  min-height:44px;
+}
+#words .list-caption {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+}
+.collection-check {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:44px;
+  margin:8px 0;
+  color:var(--ink);
+}
+.collection-check input,.word-select-check input {
+  width:20px;
+  height:20px;
+  flex:0 0 auto;
+  accent-color:var(--cyan);
+}
+.word-batch-bar {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px 12px;
+  position:sticky;
+  top:0;
+  z-index:4;
+  padding:12px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:#1a1831;
+}
+.word-batch-bar strong {flex:1 1 100%;font-size:.9375rem}
+.word-batch-bar .text-button,.word-batch-bar .secondary {min-height:44px}
+#wordlist.selecting .word-row {
+  grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 110px 44px;
+}
+.word-select-check {
+  display:grid;
+  place-items:center;
+  align-self:stretch;
+  cursor:pointer;
+}
+.word-row.selected {background:#5bf5ff12}
+#documententry .primary {min-height:48px}
+#scanstatus:empty,#textmatches:empty,#saved:empty,#wordbatchdetail:empty {display:none}
+.import-match {
+  display:inline-block;
+  margin-top:10px;
+  color:var(--cyan);
+  font-size:.875rem;
+  overflow-wrap:anywhere;
+}
+.import-match[hidden] {display:none}
+#wordbatchdialog,#importhistorydialog {width:min(550px, calc(100% - 24px))}
+#importhistorylist {display:grid;gap:12px}
+.import-history-row {
+  padding:14px;
+  border:1px solid var(--line);
+  border-radius:14px;
+}
+.import-history-row strong {overflow-wrap:anywhere}
+.import-history-row p {margin:6px 0}
+#wordbatchsubmit {margin-top:14px;min-height:44px}
+@media(max-width:600px) {
+  #wordlist.selecting .word-row {grid-template-columns:38px minmax(0,1fr) 44px;column-gap:8px}
+  #wordlist.selecting :is(.word-edit,.word-translation,.word-state) {grid-column:2}
+  #wordlist.selecting .word-more-button {grid-column:3}
+  #wordlist.selecting .word-select-check {grid-column:1;grid-row:1 / 4}
+  .filter-fields {gap:8px}
+}
