@@ -1,8 +1,20 @@
 import {newWord,normalize} from './learning-core.js';
 export function snapshotTest(db,testId){
  const test=db.tests.find(t=>t.id===testId);if(!test)throw Error('Test nicht gefunden.');
- const items=test.wordIds.map(id=>db.words.find(w=>w.id===id)).filter(Boolean).map(w=>({id:w.id,en:w.en,de:w.de,topic:w.topic||'',aliases:w.aliases}));
+ const words=new Map(db.words.map(word=>[word.id,word]));
+ const items=test.wordIds.map(id=>words.get(id)).filter(Boolean).map(w=>({id:w.id,en:w.en,de:w.de,topic:w.topic||'',aliases:w.aliases}));
  return {testId:test.id,title:test.name,date:test.date,language:test.language||'en',items};
+}
+export function splitTestShareItems(items){
+ const encoder=new TextEncoder(), groups=[];
+ let chunk=[],size=0;
+ for(const item of items){
+  const bytes=encoder.encode(JSON.stringify(item)).length+1;
+  if(chunk.length&&size+bytes>300_000){groups.push(chunk);chunk=[];size=0;}
+  chunk.push(item);size+=bytes;
+ }
+ if(chunk.length)groups.push(chunk);
+ return groups;
 }
 export function importSharedTest(db,share){
  const existing=db.tests.find(t=>t.sourceShareId===share.id);if(existing)return existing;

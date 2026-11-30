@@ -275,7 +275,13 @@ function renderTestLibrary(){
   edit.append(uiIcon('edit'),'Bearbeiten');
   edit.type='button';edit.setAttribute('aria-label',test.name+' bearbeiten');edit.dataset.menuDismiss='';
   edit.onclick=()=>openTest(test.id);
-  controls.append(practise,edit);card.append(title,detail,controls);list.append(card);
+  const share=el('button',undefined,'text-button');
+  share.append(uiIcon('share'),'Testlink');
+  share.type='button';share.disabled=!test.wordIds.length;
+  share.setAttribute('aria-label','Testlink für '+test.name);
+  share.dataset.menuDismiss='';
+  share.onclick=()=>testSharing.openManager(test.id);
+  controls.append(practise,edit,share);card.append(title,detail,controls);list.append(card);
  }
 }
 $('librarynewtest').onclick=()=>openTest();

@@ -6,6 +6,7 @@ export function initMenu() {
   const back = document.getElementById('menuback');
   const panels = [...dialog.querySelectorAll('[data-menu-panel]')];
   let current = 'root';
+  let history = [];
 
   function select(name, focus = true) {
     const panel = panels.find(item => item.dataset.menuPanel === name) || panels[0];
@@ -20,7 +21,9 @@ export function initMenu() {
     if (focus) title.focus({preventScroll: true});
   }
 
-  function open(name = 'root') {
+  function open(name = 'root', fromButton = false) {
+    if (fromButton && dialog.open) history.push(current);
+    else history = [];
     select(name, false);
     if (!dialog.open) dialog.showModal();
     trigger.setAttribute('aria-expanded', 'true');
@@ -34,7 +37,7 @@ export function initMenu() {
   trigger.addEventListener('click', () => open());
   back.addEventListener('click', () => {
     const previous = current;
-    select(panels.find(item => item.dataset.menuPanel === current)?.dataset.menuParent || 'root');
+    select(history.pop() || panels.find(item => item.dataset.menuPanel === current)?.dataset.menuParent || 'root');
     panels.find(item => !item.hidden)?.querySelector(`[data-menu-page="${previous}"]`)?.focus();
   });
   dialog.addEventListener('close', () => trigger.setAttribute('aria-expanded', 'false'));
@@ -49,7 +52,7 @@ export function initMenu() {
     const button = event.target.closest('[data-menu-page], [data-menu-action], [data-menu-dismiss], [data-tab]');
     if (!button || button.disabled) return;
     if (button.hasAttribute('data-menu-page')) {
-      open(button.dataset.menuPage);
+      open(button.dataset.menuPage, true);
     } else if (button.hasAttribute('data-menu-action')) {
       close();
       document.getElementById(button.dataset.menuAction)?.click();
