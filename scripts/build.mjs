@@ -32,7 +32,8 @@ const androidSession=(await readFile('server/android-session.js','utf8')).replac
 const worker=(await readFile('server/index.js','utf8')).replace(/^import \{.*\} from '.*';$/gm,'');
 const storyCore=(await readFile('public/story-core.js','utf8')).replace(/export /g,'');
 const journeyChapters=(await readFile('server/journey-chapters.js','utf8')).replace(/^import .*?;$/gm,'').replace(/export /g,'');
-const source=[storyCore,journeyChapters,importFiles,sharingCore,sharing,education,challenges,core,account,androidSession,worker].join('\n');
+const pronunciation=(await readFile('server/pronunciation.js','utf8')).replace(/export /g,'');
+const source=[pronunciation,storyCore,journeyChapters,importFiles,sharingCore,sharing,education,challenges,core,account,androidSession,worker].join('\n');
 await rm('dist',{recursive:true,force:true});await mkdir('dist/server',{recursive:true});await mkdir('dist/.openai',{recursive:true});
 await writeFile('dist/server/index.js','const ASSETS='+JSON.stringify(assets)+';\n'+source);
 await cp('.openai/hosting.json','dist/.openai/hosting.json');

@@ -1,10 +1,11 @@
+import {audioAction} from './pronunciation.js';
 import {normalize, isDifficult} from './learning-core.js';
 import {duplicateGroups, removeCollectionWords, removeTestWords, mergeWordDuplicates, undoWordImport, retainWords, retainTest} from './word-management.js';
 import {openWordActions, uiIcon} from './navigation.js';
 
 const WORDS_PER_PAGE = 100;
 
-export function initWordCollection({getDB, getWords, getTests, persist, render, navigate, toast, decision, editWord, openWordInfo, importCardProgress, prepareImportCards}) {
+export function initWordCollection({getDB, getWords, getTests, persist, render, navigate, toast, decision, editWord, openWordInfo, importCardProgress, prepareImportCards, speak}) {
   const $ = id => document.getElementById(id);
   const show = (id, visible) => $(id).classList.toggle('hidden', !visible);
   const element = (tag, value, className) => {
@@ -114,7 +115,11 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
         label.append(check);
         row.append(label);
       } else edit.onclick = () => editWord(word.id);
-      row.append(edit, element('span', word.de, 'word-translation'), badge, more);
+      const actions=element('div','','word-row-actions');
+      if(!selecting)actions.append(audioAction(speak,word.en.replace(/\s+[–—]\s+/g,'. '),word.language||'en',
+       {name:word.en+' anhören',compact:true}));
+      actions.append(more);
+      row.append(edit, element('span', word.de, 'word-translation'), badge, actions);
       list.append(row);
     }
     show('morewords',words.length > wordLimit);

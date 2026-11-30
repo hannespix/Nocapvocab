@@ -1,3 +1,4 @@
+import {audioAction,createPronunciation,speechLocale,voicePreview} from './pronunciation.js';
 import {captureJourneyChapters,chaptersFor,storyForUnlock,mergeStoryBook} from './story-core.js';
 import {initJourneyReader} from './journey-reader.js';
 import {renderDeviceOptions} from './device-account.js';
@@ -53,9 +54,18 @@ const reopenShare=location.hash==='#share';const incomingChallengeId=/^#challeng
 let db,store,page='learn',screen='home',recognition=null,editing=null,undoAction=null,lastRound=null,summaryRound=null,lastLesson='',lastImportTestId='',lastUserId=null,editingTest=null,selectedTestWords=new Set(),syncMessage='Auf diesem Gerät';
 const wordCollection = initWordCollection({
  getDB:()=>db, getWords:()=>languageWords(), getTests:()=>languageTests(),
- persist, render, navigate, toast, decision, editWord, openWordInfo, importCardProgress, prepareImportCards
+ persist, render, navigate, toast, decision, editWord, openWordInfo, speak, importCardProgress, prepareImportCards
 });
 const aiEnabled=()=>store?.user?.ai!==false;
+const voicePreference='nocapvocab-pronunciation-mode';
+function getVoicePreference(){
+ try{return localStorage.getItem(voicePreference)==='device'?'device':'natural';}catch{return 'natural';}
+}
+const pronunciation=createPronunciation({
+ canUseAI:()=>!!store?.user&&aiEnabled()&&getVoicePreference()==='natural',
+ showError:message=>toast(message)
+});
+
 const journeyReader=initJourneyReader({getDB:()=>db,getUser:()=>store?.user,persist,speak});
 
 const wordImport = initImport({getDB:()=>db, hasSession:()=>!!db?.session, aiEnabled});
@@ -85,11 +95,14 @@ function showSyncConflict(label,field,device,account){
   dialog.showModal();
  });
 }
-function stopSpeech(){recognition?.abort();recognition=null;if(androidApp)androidApp.stopSpeech();else window.speechSynthesis?.cancel();}
-function speak(text,lang){if(androidApp){if(!androidApp.speak(text,locale(lang)))toast('Für diese Sprache ist noch keine Offline-Stimme installiert.');return;}if(!window.speechSynthesis){toast('Vorlesen ist in diesem Browser nicht verfügbar.');return;}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=locale(lang);const voices=speechSynthesis.getVoices();u.voice=voices.find(v=>v.lang.toLowerCase()===u.lang.toLowerCase())||null;u.rate=.85;speechSynthesis.speak(u);}
+function stopSpeech(){
+ recognition?.abort();recognition=null;
+ pronunciation.stop();
+}
+function speak(text,language,button,deviceOnly=false){return pronunciation.speak(text,language,button,deviceOnly);}
 function persist(){store.save(db);}
 const languageName=lang=>lang==='fr'?'Französisch':'Englisch';
-const locale=lang=>lang==='fr'?'fr-FR':lang==='en'?'en-GB':'de-DE';
+const locale=lang=>speechLocale[lang]||'de-DE';
 const languageWords=()=>db.words.filter(w=>(w.language||'en')===db.settings.language);
 const languageTests=()=>db.tests.filter(t=>(t.language||'en')===db.settings.language);
 const selectedTest=()=>db.settings.target==='test'?db.tests.find(t=>t.id===db.settings.testId):null;
@@ -261,7 +274,7 @@ function current(){
 function renderQuestion(){renderLanguage();stopSpeech();const c=current();if(!c){db.session=null;setScreen('home');renderHome();return;}const {s,w,item,to,answerLang,expected,aliases,context,assessment}=c;const result=roundAnswer(s);$('sessionmode').textContent=isRecallMode(s.mode)?modes[s.mode]:'Quiz · Einstieg';$('sessiontest').textContent=s.testName?'Test: '+s.testName:'';show('sessiontest',!!s.testName);const progress=$('roundprogress');
  const answered=s.mastery?masteredCount(s):s.results.length;
  $('round').textContent=(s.mastery?answered:s.index+1)+' / '+s.items.length+(s.mastery?(isRecallMode(s.mode)?' bestätigt':' im Quiz geübt'):'');
- progress.max=s.items.length;progress.value=answered;progress.setAttribute('aria-label',s.mastery?'Bestätigte Testwörter':'Fortschritt dieser Runde');$('ask').textContent=assessment.forms?'SCHREIB DIE DREI STAMMFORMEN':to==='en'?'WAS HEISST DAS AUF '+languageName(w.language).toUpperCase()+'?':'WAS HEISST DAS AUF DEUTSCH?';const prompt=item.from==='en'?primaryEnglish(w.en):w.de;$('question').textContent=prompt;$('questioncontext').textContent=context;show('questioncontext',!!context);$('listen').onclick=()=>speak(prompt,item.from==='en'?(w.language||'en'):'de');$('answers').replaceChildren();show('feedback',false);show('next',false);show('wisdom',false);$('wisdom').open=false;
+ progress.max=s.items.length;progress.value=answered;progress.setAttribute('aria-label',s.mastery?'Bestätigte Testwörter':'Fortschritt dieser Runde');$('ask').textContent=assessment.forms?'SCHREIB DIE DREI STAMMFORMEN':to==='en'?'WAS HEISST DAS AUF '+languageName(w.language).toUpperCase()+'?':'WAS HEISST DAS AUF DEUTSCH?';const prompt=item.from==='en'?primaryEnglish(w.en):w.de;$('question').textContent=prompt;$('questioncontext').textContent=context;show('questioncontext',!!context);$('listen').onclick=()=>speak(prompt,item.from==='en'?(w.language||'en'):'de',$('listen'));$('answers').replaceChildren();show('feedback',false);show('next',false);show('wisdom',false);$('wisdom').open=false;
  if(s.mode==='choice'){if(!item.choices){
   let candidates=db.words;
   if(s.testId||s.challenge){
@@ -360,6 +373,8 @@ function renderFeedback(result,c){
  if(result.variant)message+=' Schreibweise auf deiner Karte: '+c.expected+'.';
  box.append(el('p',message));
  if(result.chapter)box.append(el('p','Neues Kapitel im Reisebuch.','chapter-unlock'));
+ box.append(audioAction(speak,c.expected,c.answerLang,{label:'Lösung anhören'}));
+
  if(!result.correct){
   const issue=answerIssue(result.answer,c.expected,c.answerLang,c.aliases,c.assessment);
   if(issue)box.append(el('p',issue));
@@ -382,7 +397,7 @@ function renderFeedback(result,c){
  }
  if(c.s.mastery&&!result.correct)box.append(el('p','Dieses Wort kommt gleich wieder.'));
  show('feedback');show('next');const finished=c.s.mastery?masteredCount(c.s)===c.s.items.length:c.s.index===c.s.items.length-1;
- $('next').textContent=finished?(c.s.mastery?'Test abschließen':'Runde abschließen'):c.s.mastery&&c.s.mastery.pending.length===1?'Noch einmal aus dem Kopf':'Nächstes Wort';const info=c.w.language==='fr'?null:wisdom[normalize(primaryEnglish(c.w.en)).replace(/^to /,'')];wordLinks($('learnlinks'),c.w.en,c.w.language||'en');show('wisdom');show('wisdomtip',!!info);show('wisdomexample',!!info);$('wisdomcontext').textContent=c.w.context||'';show('wisdomcontext',!!c.w.context);show('wisdomlisten',!!info);if(info){$('wisdomtip').textContent=info[1];$('wisdomexample').textContent=info[2];$('wisdomlisten').onclick=()=>speak(info[2],'en');show('wisdom');}showWordEducation(c);}
+ $('next').textContent=finished?(c.s.mastery?'Test abschließen':'Runde abschließen'):c.s.mastery&&c.s.mastery.pending.length===1?'Noch einmal aus dem Kopf':'Nächstes Wort';const info=c.w.language==='fr'?null:wisdom[normalize(primaryEnglish(c.w.en)).replace(/^to /,'')];wordLinks($('learnlinks'),c.w.en,c.w.language||'en');show('wisdom');show('wisdomtip',!!info);show('wisdomexample',!!info);$('wisdomcontext').textContent=c.w.context||'';show('wisdomcontext',!!c.w.context);show('wisdomlisten',!!info);if(info){$('wisdomtip').textContent=info[1];$('wisdomexample').textContent=info[2];$('wisdomlisten').onclick=()=>speak(info[2],'en',$('wisdomlisten'));show('wisdom');}showWordEducation(c);}
 $('next').onclick=()=>{
  const s=db.session;
  if(!s||!roundAnswer(s))return;
@@ -444,17 +459,26 @@ function openWordInfo(id){
  const title=el('h2',word.en+' · '+word.de),close=el('button','Schließen','text-button'),content=el('div');
  title.id='wordinfotitle';dialog.setAttribute('aria-labelledby',title.id);
  heading.append(title,close);dialog.append(heading);
- if(word.context)dialog.append(el('blockquote',word.context,'book-example'));
+ const language=word.language||'en',pair=el('div',undefined,'word-audio-pair');
+ pair.append(audioAction(speak,primaryEnglish(word.en),language,{label:languageName(language)+' anhören'}),
+  audioAction(speak,word.de,'de',{label:'Deutsch anhören'}));
+ dialog.append(pair);
+ if(word.context){
+  dialog.append(el('blockquote',word.context,'book-example'));
+  dialog.append(audioAction(speak,word.context,language,{label:'Kontext anhören'}));
+ }
+
  dialog.append(content);document.body.append(dialog);
- close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.showModal();
+ close.onclick=()=>dialog.close();dialog.onclose=()=>{pronunciation.stop();dialog.remove();};dialog.showModal();
  if(word.education){renderEducation(content,word.education,word.language||'en',speak);return;}
  const info=word.language==='fr'?null:wisdom[normalize(primaryEnglish(word.en)).replace(/^to /,'')];
- if(info)content.append(el('p',info[1]),el('blockquote',info[2]));
+ if(info)content.append(el('p',info[1]),el('blockquote',info[2]),audioAction(speak,info[2],language,{label:'Beispiel anhören'}));
  else content.append(el('p','Für dieses Wort gibt es noch keine Lernkarte.','hint'));
 }
 
 function editWord(id=null){editorGeneration++;editorEducation=null;editing=id;const w=db.words.find(w=>w.id===id);editorEducation=w?.education||null;$('worddetails').open=!!w||!aiEnabled();$('editeducation').replaceChildren();if(editorEducation)renderEducation($('editeducation'),editorEducation,w.language||'en',speak);$('saveword').textContent=w?'Änderungen speichern':'Wort aufnehmen';$('quickwordhint').textContent=!aiEnabled()?'Gib das Wort und seine deutsche Übersetzung ein.':store.user?'Ein Wort genügt. Übersetzung, Thema und Lernkarte werden mit KI ergänzt.':'Mit Anmeldung ergänzt die KI dein Wort. Ohne Anmeldung kannst du die Übersetzung unter Details eintragen.';$('worddialogtitle').textContent=w?'Wort bearbeiten':'Wort hinzufügen';$('editen').value=w?.en||'';$('edittopic').value=w?.topic||'';$('editde').value=w?.de||'';$('editcontext').value=w?.context||'';$('editlesson').value=w?.lesson||$('filter').value||'Meine Vokabeln';$('aliasen').value=w?.aliases?.en?.join('; ')||'';$('aliasde').value=w?.aliases?.de?.join('; ')||'';$('worderror').textContent='';wordLinks($('editlinks'),w?.en||'');$('worddialog').showModal();}
 $('editen').addEventListener('input',()=>{editorEducation=null;$('editeducation').replaceChildren();wordLinks($('editlinks'),$('editen').value);});$('editde').addEventListener('input',()=>{editorEducation=null;$('editeducation').replaceChildren();});$('addword').onclick=()=>editWord();document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+for(const id of ['worddialog','chapterreader'])$(id).addEventListener('close',()=>pronunciation.stop());
 async function completeEditor(){
  const generation=editorGeneration,word=$('editen').value.trim(),meaning=$('editde').value.trim(),language=db.settings.language,owner=lastUserId;if(!word)throw Error('Gib zuerst ein Wort ein.');
  $('worderror').textContent='Übersetzung und Lernkarte werden ergänzt …';
@@ -782,6 +806,11 @@ function renderAccount(){
  if(!store)return;
  for(const [id,key] of [['prefmotion','motion'],['prefhaptics','haptics'],['prefsound','sound'],['prefquiet','quiet']])$(id).checked=db.preferences[key];
  const user=store.user;
+ $('voicepreference').value=user&&aiEnabled()?getVoicePreference():'device';
+ $('voiceeligibility').textContent=user&&aiEnabled()?'Die KI-Stimme liest online. Ohne Netz übernimmt die Gerätestimme.':
+  androidApp?'Dieses Gerät nutzt eine installierte Android-Stimme.':'Vorlesen erfolgt über deinen Browser.';
+ $('voicepreference').disabled=!user||!aiEnabled();
+ $('installvoices').hidden=!androidApp?.installVoices;
  $('accountlabel').textContent=user?(user.name?.split(' ')[0]||'Mein Konto'):(androidApp?'Konto verbinden':'Anmelden');
  const box=$('accountcontent');box.replaceChildren();
  if(user){
@@ -817,6 +846,15 @@ function renderAccount(){
 }
 
 for(const [id,key] of [['prefmotion','motion'],['prefhaptics','haptics'],['prefsound','sound'],['prefquiet','quiet']])$(id).onchange=()=>{db.preferences[key]=$(id).checked;applyEffects(db.preferences);persist();if(key==='sound'&&db.preferences.sound)celebrate(0,{...db.preferences,haptics:false,motion:false},{preview:true});};
+$('voicepreference').onchange=()=>{
+ try{localStorage.setItem(voicePreference,$('voicepreference').value);}catch{}
+ pronunciation.stop();
+};
+for(const button of document.querySelectorAll('[data-voice-sample]')){
+ const language=button.dataset.voiceSample;
+ button.onclick=()=>speak(voicePreview(language),language,button);
+}
+$('installvoices').onclick=()=>androidApp?.installVoices();
 $('previeweffects').onclick=()=>{$('accountdialog').close();celebrate(0,db.preferences,{demo:true});};
 if(androidApp?.openPermissionSettings){
  show('apppermissions');
@@ -831,10 +869,10 @@ $('sendchallenge').onclick=async()=>{if(shareAvailable()){try{await shareLink({t
 async function loadChallenge(id){show('challengebanner');$('challengebannertext').textContent='Challenge wird geladen …';$('openchallenge').disabled=true;try{const response=await apiFetch('/api/challenges/'+id,{cache:'no-store',signal:AbortSignal.timeout(10000)});const data=await response.json();if(!response.ok)throw Error(data.message||'Challenge nicht verfügbar.');incomingChallenge={id,...data.challenge};$('challengetitle').textContent=incomingChallenge.title;$('challengedescription').textContent=`${incomingChallenge.nickname} hat ${incomingChallenge.correct} von ${incomingChallenge.total} Wörtern geschafft. Deine Lernart: ${modes[incomingChallenge.mode]}.`;$('challengebannertext').textContent='Challenge von '+incomingChallenge.nickname;$('openchallenge').disabled=false;const link=androidOpenLink('challenge',id);if(link) $('openchallengeapp').href=link;show('openchallengeapp',!!link);if(!$('challengedialog').open)$('challengedialog').showModal();}catch(error){$('challengebannertext').textContent=error.message||'Challenge konnte nicht geladen werden.';}}
 $('openchallenge').onclick=()=>{if(incomingChallenge)$('challengedialog').showModal();};
 $('startchallenge').onclick=async()=>{if(!incomingChallenge)return;const incoming=incomingChallenge;if(db.session){$('challengeerror').textContent='Du hast eine offene Runde. Beende sie oder wähle dort „Andere Runde vorbereiten“. Die Challenge bleibt hier für dich bereit.';return;}db.settings.language=incoming.language||'en';renderLanguage();const items=incoming.items.map(item=>{let w=db.words.find(w=>(w.language||'en')===(item.language||'en')&&normalize(w.en)===normalize(item.en)&&normalize(w.de)===normalize(item.de));if(!w){w=newWord(item.en,item.de,'Challenge: '+incoming.title,item.language||'en');w.aliases=item.aliases;db.words.push(w);}return {id:w.id,from:item.from,choices:item.choices?.length?item.choices:undefined,challengeWord:{language:item.language||'en',en:item.en,de:item.de,aliases:item.aliases}};});db.settings.mode=incoming.mode;db.settings.target='everyday';db.settings.lesson='';db.settings.direction=incoming.items.every(item=>item.from===incoming.items[0].from)?incoming.items[0].from:'random';db.session={language:db.settings.language,journeyStart:journeyStatus(db).distance,items,results:[],index:0,mode:incoming.mode,assessment:incoming.assessment,lesson:'Challenge: '+incoming.title,testId:'',testName:incoming.title,stars:0,challenge:{id:incoming.id,nickname:incoming.nickname,correct:incoming.correct,title:incoming.title}};persist();$('challengedialog').close();show('challengebanner',false);setScreen('session');navigate('learn');renderQuestion();};
-store=new AccountStore({onStatus(kind,message){syncMessage=message;$('syncstatus').textContent=message;$('syncnotice').textContent=['offline','error','conflict'].includes(kind)?message:'';show('syncnotice',['offline','error','conflict'].includes(kind));},onChange(state,user){if(lastUserId!==(user?.id||null)){testSharing?.close();journeyReader.reset();document.querySelector('.word-info-dialog')?.close();editorGeneration++;resetEducation();stopSpeech();lastRound=null;summaryRound=null;editing=null;lastLesson='';lastImportTestId='';$('importtestname').value='';$('importtestdate').value='';$('importtest').value='';$('importtopic').value='';$('lesson').value='Meine Vokabeln';$('saved').textContent='';show('importnewtest',false);for(const id of ['worddialog','accountdialog','testdialog'])$(id).close();$('pairs').value='';$('wordsearch').value='';show('learnimported',false);wordCollection.reset();wordImport.reset();setScreen('home');}lastUserId=user?.id||null;db=applyAssessmentDefaults(state);lastRound=db.recentRound||null;undoAction=null;show('toast',false);if(screen==='session'&&!db.session)setScreen('home');render();},chooseInitial(guest){return decision('Dein Lernkonto einrichten',`${guest.words.length} Wörter sind auf diesem Gerät vorhanden. Möchtest du diese und deinen Lernfortschritt ins Konto übernehmen?`,'Wörter übernehmen','Mit leerem Konto starten');},chooseEntry({label,field,device,account}){
+store=new AccountStore({onStatus(kind,message){syncMessage=message;$('syncstatus').textContent=message;$('syncnotice').textContent=['offline','error','conflict'].includes(kind)?message:'';show('syncnotice',['offline','error','conflict'].includes(kind));},onChange(state,user){if(lastUserId!==(user?.id||null)){testSharing?.close();journeyReader.reset();pronunciation.reset();document.querySelector('.word-info-dialog')?.close();editorGeneration++;resetEducation();stopSpeech();lastRound=null;summaryRound=null;editing=null;lastLesson='';lastImportTestId='';$('importtestname').value='';$('importtestdate').value='';$('importtest').value='';$('importtopic').value='';$('lesson').value='Meine Vokabeln';$('saved').textContent='';show('importnewtest',false);for(const id of ['worddialog','accountdialog','testdialog'])$(id).close();$('pairs').value='';$('wordsearch').value='';show('learnimported',false);wordCollection.reset();wordImport.reset();setScreen('home');}lastUserId=user?.id||null;db=applyAssessmentDefaults(state);lastRound=db.recentRound||null;undoAction=null;show('toast',false);if(screen==='session'&&!db.session)setScreen('home');render();},chooseInitial(guest){return decision('Dein Lernkonto einrichten',`${guest.words.length} Wörter sind auf diesem Gerät vorhanden. Möchtest du diese und deinen Lernfortschritt ins Konto übernehmen?`,'Wörter übernehmen','Mit leerem Konto starten');},chooseEntry({label,field,device,account}){
  return showSyncConflict(label,field,device,account);
 }});
-testSharing=initTestSharing({getDB:()=>db,getStore:()=>store,persist,render,toast,activate(test){if(db.session){toast('Test gespeichert. Deine offene Runde bleibt erhalten.');return;}selectTest(test);persist();setScreen('home');render();navigate('learn');}});
+testSharing=initTestSharing({getDB:()=>db,getStore:()=>store,persist,render,toast,speak,stopSpeech:()=>pronunciation.stop(),activate(test){if(db.session){toast('Test gespeichert. Deine offene Runde bleibt erhalten.');return;}selectTest(test);persist();setScreen('home');render();navigate('learn');}});
 db=applyAssessmentDefaults(store.state);lastUserId=store.user?.id||null;render();navigate(incomingChallengeId?'learn':location.hash.slice(1)||'learn');store.refresh().finally(()=>{resumeImportCards();if(incomingTestShareId)testSharing.openShared(incomingTestShareId);else if(incomingChallengeId)loadChallenge(incomingChallengeId);else if(reopenShare&&lastRound)$('sharechallenge').click();else showFirstGuide();});
 if(androidApp){
  show('openappinvite');

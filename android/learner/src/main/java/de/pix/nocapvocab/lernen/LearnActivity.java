@@ -19,6 +19,7 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
+import android.speech.tts.UtteranceProgressListener;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.WindowInsets;
@@ -46,6 +47,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.Set;
 
@@ -83,7 +85,16 @@ public final class LearnActivity extends Activity {
             return insets;
         });
         setContentView(frame);
-        speech = new TextToSpeech(this, status -> speechReady = status == TextToSpeech.SUCCESS);
+        speech = new TextToSpeech(this, status -> {
+            speechReady = status == TextToSpeech.SUCCESS;
+            if (speechReady && speech != null) {
+                speech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) {}
+                    @Override public void onDone(String id) { playbackFinished(id, false); }
+                    @Override public void onError(String id) { playbackFinished(id, true); }
+                });
+            }
+        });
         dictation = new OfflineDictation(this, this::dictationResult);
         removeOldPhotos();
 
@@ -92,6 +103,7 @@ public final class LearnActivity extends Activity {
             WebSettings settings = learner.getSettings();
             // Only the packaged assets can navigate or execute scripts in this WebView.
             settings.setJavaScriptEnabled(true);
+            settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setDomStorageEnabled(true);
             settings.setAllowFileAccess(false);
             settings.setAllowContentAccess(true);
@@ -274,6 +286,16 @@ public final class LearnActivity extends Activity {
         }
     }
 
+    private void playbackFinished(String id, boolean failed) {
+        if (id == null || !id.matches("[0-9]{1,12}")) return;
+        runOnUiThread(() -> {
+            if (learner != null) {
+                learner.evaluateJavascript("window.dispatchEvent(new CustomEvent('nocapvocab-read-aloud',"
+                        + "{detail:{id:" + id + ",failed:" + failed + "}}));", null);
+            }
+        });
+    }
+
     private void notifyUser(int message) {
         runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
     }
@@ -436,18 +458,39 @@ public final class LearnActivity extends Activity {
         }
 
         @JavascriptInterface
-        public boolean speak(String text, String language) {
-            if (!speechReady || speech == null || text == null || text.length() > 3000) return false;
-            Set<Voice> voices = speech.getVoices();
+        public void installVoices() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA));
+                } catch (ActivityNotFoundException | SecurityException error) {
+                    notifyUser(R.string.learner_voice_settings_unavailable);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean speak(String text, String language, int playbackId) {
+            TextToSpeech engine = speech;
+            if (!speechReady || engine == null || text == null || text.trim().isEmpty() || text.length() > 3000
+                    || language == null || !language.matches("en-GB|fr-FR|de-DE") || playbackId < 0) return false;
+            Set<Voice> voices = engine.getVoices();
             if (voices == null) return false;
             Locale locale = Locale.forLanguageTag(language);
+            Comparator<Voice> preference = Comparator
+                    .comparing((Voice candidate) -> locale.equals(candidate.getLocale())).reversed()
+                    .thenComparing(Comparator.comparingInt(Voice::getQuality).reversed())
+                    .thenComparingInt(Voice::getLatency)
+                    .thenComparing(Voice::getName);
             Voice voice = voices.stream().filter(candidate -> !candidate.isNetworkConnectionRequired()
+                    && (candidate.getFeatures() == null
+                        || !candidate.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))
                     && locale.getLanguage().equals(candidate.getLocale().getLanguage()))
-                    .min((first, second) -> Boolean.compare(locale.equals(second.getLocale()), locale.equals(first.getLocale())))
-                    .orElse(null);
-            return voice != null && speech.setVoice(voice) == TextToSpeech.SUCCESS
-                    && speech.setSpeechRate(0.85f) == TextToSpeech.SUCCESS
-                    && speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vocabulary") == TextToSpeech.SUCCESS;
+                    .min(preference).orElse(null);
+            return voice != null && engine.setVoice(voice) == TextToSpeech.SUCCESS
+                    && engine.setSpeechRate(0.96f) == TextToSpeech.SUCCESS
+                    && engine.setPitch(1.0f) == TextToSpeech.SUCCESS
+                    && engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, Integer.toString(playbackId))
+                        == TextToSpeech.SUCCESS;
         }
 
         @JavascriptInterface

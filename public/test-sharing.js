@@ -1,10 +1,11 @@
+import {audioAction} from './pronunciation.js';
 import {assessmentProfile} from './learning-core.js';
 import {androidApp, apiFetch, publicOrigin, androidOpenLink, shareAvailable, shareLink, copyText} from './platform.js';
 import {snapshotTest,importSharedTest,splitTestShareItems} from './test-sharing-core.js';
 export function initTestSharing(app){
  const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
  const dialog=make('dialog',undefined,'test-share-dialog'),heading=make('h2','Geteilte Tests'),close=make('button','Schließen','text-button'),head=make('div',undefined,'dialog-heading'),body=make('div'),status=make('p','','hint');status.setAttribute('role','status');heading.id='testsharetitle';dialog.setAttribute('aria-labelledby',heading.id);head.append(heading,close);dialog.append(head,body,status);document.body.append(dialog);let generation=0;
- close.type='button';close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>generation++);
+ close.type='button';close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>{generation++;app.stopSpeech?.();});
  const button=(text,handler,cls='secondary')=>{const b=make('button',text,cls);b.type='button';b.onclick=handler;return b;};
  const field=(label,control)=>{const wrap=make('label',label);wrap.append(control);return wrap;};
  const input=(name,max=500)=>{const node=make('input');node.setAttribute('aria-label',name);node.maxLength=max;return node;};
@@ -77,7 +78,7 @@ export function initTestSharing(app){
   return result;
  }
 
- function wordPreview(items){
+ function wordPreview(items,language){
   const details=make('details'),summary=make('summary','Wortschatz ansehen'),list=make('div',undefined,'shared-word-list');
   const controls=make('div',undefined,'share-actions'),label=make('span','','hint');
   label.setAttribute('aria-live','polite');
@@ -89,7 +90,7 @@ export function initTestSharing(app){
   function render(){
    const fragment=document.createDocumentFragment();
    const page=items.slice(offset,offset+size);
-   for(const w of page){const row=make('div',undefined,'shared-word');row.append(make('strong',w.en),make('span',w.de));fragment.append(row);}
+   for(const w of page){const row=make('div',undefined,'shared-word');row.append(make('strong',w.en),make('span',w.de));if(app.speak)row.append(audioAction(app.speak,w.en.replace(/\s+[–—]\s+/g,'. '),language,{name:w.en+' anhören',compact:true}));fragment.append(row);}
    list.replaceChildren(fragment);
    label.textContent=(offset+1)+'–'+(offset+page.length)+' von '+items.length;
    previous.disabled=offset===0;next.disabled=offset+size>=items.length;
@@ -121,7 +122,7 @@ export function initTestSharing(app){
    body.append(make('p',profileLabel(share.language,share.profile),'test-goal'));
    if(!result.isOwner){const existing=app.getDB().tests.find(t=>t.sourceShareId===id);body.append(button(existing?'Meine Kopie lernen':'Als eigenen Test übernehmen',()=>{try{const test=importSharedTest(app.getDB(),share);app.persist();app.render();dialog.close();app.activate(test);app.toast('Eigene Testkopie bereit. Unter „Hinzufügen“ kannst du ihr weitere Wörter zuordnen.');}catch(error){status.textContent=error.message;}},'primary'),make('p','Deine Kopie gehört dir. Ergänzungen und Änderungen daran verändern das Original nicht. Vorschläge sendest du unten ausdrücklich ab.','hint'));}
    const appUrl=androidOpenLink('test',id);if(appUrl){const link=make('a','In NoCapVocab Lernen öffnen','text-button');link.href=appUrl;body.append(link);}
-   body.append(linkBox(id),wordPreview(share.items));
+   body.append(linkBox(id),wordPreview(share.items,share.language));
    if(!app.getStore().user){signin(id);return;}
    if(!result.isOwner)proposalForm(share,gen);
    const responses=make('div');body.append(make('h3',result.isOwner?'Rückmeldungen deiner Freunde':'Deine Rückmeldungen'),responses);await loadResponses(share,result.isOwner,responses,gen);

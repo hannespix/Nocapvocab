@@ -1,3 +1,4 @@
+import {audioAction} from './pronunciation.js';
 import {apiFetch} from './platform.js';
 import {chaptersFor,cleanStoryEntry,fallbackChapter,storyStation} from './story-core.js';
 
@@ -81,10 +82,8 @@ export function initJourneyReader({getDB,getUser,persist,speak}){
    const item=node('li'),term=node('strong',word.term);
    term.lang=entry.language;
    item.append(term,document.createTextNode(' · '+word.meaning));
-   const listen=node('button','Anhören','text-button');
-   listen.type='button';listen.setAttribute('aria-label',word.term+' anhören');
-   listen.onclick=()=>speak(word.term,entry.language);
-   item.append(listen);list.append(item);
+   item.append(audioAction(speak,word.term,entry.language,{name:word.term+' anhören',compact:true}));
+   list.append(item);
   }
   vocabulary.append(list);footer.append(vocabulary);
   if(entry.chapter)return;

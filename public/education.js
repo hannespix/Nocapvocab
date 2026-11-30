@@ -1,3 +1,4 @@
+import {audioAction} from './pronunciation.js';
 import {apiFetch} from './platform.js';
 
 const pending=new Map();let unavailable='';
@@ -34,22 +35,27 @@ export function compactVerbForms(info,language){
 export function renderEducation(container,info,language,speak){
  container.replaceChildren();const fr=language==='fr',current=info.version>=2&&info.explanationLanguage===language;
  const add=(tag,text,cls,parent=container)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent.append(e);return e;};
- const listen=(text,label,parent=container)=>{const b=add('button',label,'text-button education-audio',parent);b.type='button';b.onclick=()=>speak(text,language);return b;};
+ const listen=(text,label,parent=container,lang=language)=>{
+  if(!text?.trim())return;
+  const button=audioAction(speak,text,lang,{label,style:'text-button education-audio'});
+  parent.append(button);
+ };
  if(current){
   const label=!fr&&info.verbType==='regular'?'regular verb':!fr&&info.verbType==='irregular'?'irregular verb':info.partOfSpeech;
-  add('p',label,'education-label');const explanation=add('p',info.explanation,'education-explanation');explanation.lang=language;
+  add('p',label,'education-label');const explanation=add('p',info.explanation,'education-explanation');explanation.lang=language;listen(info.explanation,fr?'Écouter l’explication':'Listen to the explanation');
  }else add('p',fr?'Cette fiche est encore en allemand.':'This card is still in German.','education-note');
  const exampleText=monolingualExample(info.example,info.exampleDe),example=add('blockquote',exampleText,'education-example');example.lang=language;
- listen(exampleText,fr?'Écouter':'Listen');
+ listen(exampleText,fr?'Écouter l’exemple':'Listen to the example');
  const forms=compactVerbForms(info,language);
  if(current&&forms.length){
   let parent=container;
   if(fr){parent=add('details','','education-more');add('summary','Conjugaison','',parent);}
   const list=add('dl','',fr?'verb-forms':'verb-forms verb-principal-forms',parent);list.lang=language;
   const labels=['Base form','Past simple','Past participle'];
-  for(const [i,form] of forms.entries()){const group=add('div','','verb-form',list);add('dt',fr?form.label:labels[i],'',group);add('dd',form.text,'',group);}
+  for(const [i,form] of forms.entries()){const group=add('div','','verb-form',list);add('dt',fr?form.label:labels[i],'',group);const value=add('dd',form.text,'',group);
+   value.append(audioAction(speak,form.text,language,{name:form.text+' anhören',compact:true}));}
   listen(forms.map(f=>f.text).join('. '),fr?'Écouter les formes':'Listen to the three forms',parent);
  }
- if(current&&info.memoryTip){const more=add('details','','education-more');add('summary',fr?'Astuce mémo':'Memory tip','',more);const memory=add('p',info.memoryTip,'education-memory',more);memory.lang=language;}
- const help=add('details','','education-help');help.lang='de';add('summary','Deutsch anzeigen','',help);if(info.topic)add('p','Thema: '+info.topic,'education-label',help);add('p',current?info.explanationDe:info.explanation,'',help);add('p',info.exampleDe,'education-translation',help);const memoryDe=current?info.memoryTipDe:info.memoryTip;if(memoryDe)add('p',memoryDe,'',help);
+ if(current&&info.memoryTip){const more=add('details','','education-more');add('summary',fr?'Astuce mémo':'Memory tip','',more);const memory=add('p',info.memoryTip,'education-memory',more);memory.lang=language;listen(info.memoryTip,fr?'Écouter l’astuce':'Listen to the tip',more);}
+ const help=add('details','','education-help');help.lang='de';add('summary','Deutsch anzeigen','',help);if(info.topic)add('p','Thema: '+info.topic,'education-label',help);add('p',current?info.explanationDe:info.explanation,'',help);add('p',info.exampleDe,'education-translation',help);listen(info.exampleDe,'Deutsches Beispiel anhören',help,'de');const memoryDe=current?info.memoryTipDe:info.memoryTip;if(memoryDe)add('p',memoryDe,'',help);
 }
