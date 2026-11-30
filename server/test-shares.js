@@ -1,4 +1,4 @@
-import {migrateDatabase} from '../public/learning-core.js';
+import {migrateDatabase,assessmentProfile} from '../public/learning-core.js';
 import {applyTestSuggestion} from '../public/test-sharing-core.js';
 const tsReply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const tsText=(s,n)=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n):'';
@@ -6,12 +6,12 @@ const tsId=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(s);
 async function tsBody(request){if(!request.headers.get('content-type')?.startsWith('application/json'))throw Error();const reader=request.body?.getReader();if(!reader)throw Error();let size=0,text='';const decoder=new TextDecoder();while(true){const {value,done}=await reader.read();if(done)break;size+=value.length;if(size>400000){await reader.cancel();throw Error();}text+=decoder.decode(value,{stream:true});}return JSON.parse(text+decoder.decode());}
 function tsHeader(input){
  if(!input||!tsId(input.testId)||!['en','fr'].includes(input.language)||!tsText(input.title,100))throw Error('Bitte einen Vokabeltest auswählen.');
- return {title:tsText(input.title,100),language:input.language,date:/^\d{4}-\d{2}-\d{2}$/.test(input.date)?input.date:''};
+ return {title:tsText(input.title,100),language:input.language,profile:assessmentProfile(input.profile),date:/^\d{4}-\d{2}-\d{2}$/.test(input.date)?input.date:''};
 }
 function tsItems(items){
  if(!Array.isArray(items)||!items.length)throw Error('Der Test braucht mindestens ein Wortpaar.');
  const ids=new Set();
- return items.map(w=>{if(!w||!tsId(w.id)||ids.has(w.id)||!tsText(w.en,500)||!tsText(w.de,500))throw Error('Ungültige Wortpaare.');ids.add(w.id);const aliases={};for(const lang of ['en','de'])aliases[lang]=Array.isArray(w.aliases?.[lang])?w.aliases[lang].slice(0,10).map(s=>tsText(s,250)).filter(Boolean):[];return {id:w.id,en:tsText(w.en,500),de:tsText(w.de,500),topic:tsText(w.topic,100),aliases};});
+ return items.map(w=>{if(!w||!tsId(w.id)||ids.has(w.id)||!tsText(w.en,500)||!tsText(w.de,500))throw Error('Ungültige Wortpaare.');ids.add(w.id);const aliases={};for(const lang of ['en','de'])aliases[lang]=Array.isArray(w.aliases?.[lang])?w.aliases[lang].slice(0,10).map(s=>tsText(s,250)).filter(Boolean):[];return {id:w.id,en:tsText(w.en,500),de:tsText(w.de,500),topic:tsText(w.topic,100),context:tsText(w.context,300),...(w.originalEn&&w.originalEn!==w.en?{originalEn:tsText(w.originalEn,500)}:{}),aliases};});
 }
 export function cleanTestShare(input){
  return {...tsHeader(input),items:tsItems(input.items)};
@@ -99,6 +99,11 @@ export async function handleTestShares(request,env){
    return await tsCreate(env.DB,body,owner,now);
   }
   const row=await env.DB.prepare('SELECT * FROM test_shares WHERE id=?').bind(id).first();
+  if(action==='revoke'&&request.method==='POST'&&!suggestionId){
+   if(!row||row.owner_id!==owner)return tsReply({message:'Link nicht gefunden.'},404);
+   await env.DB.prepare('UPDATE test_shares SET expires_at=? WHERE id=? AND owner_id=? AND expires_at>?').bind(now,id,owner,now).run();
+   return tsReply({revoked:true});
+  }
   if(action==='words'&&request.method==='POST'){
    if(!row||row.owner_id!==owner||!row.total_items)return tsReply({message:'Entwurf nicht gefunden.'},404);
    if(row.expires_at<=now)return tsReply({message:'Der Entwurf ist abgelaufen. Bitte den Testlink erneut erstellen.',code:'expired_draft'},410);

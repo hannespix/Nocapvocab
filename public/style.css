@@ -322,3 +322,19 @@ main{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
 
 #appinviteform{display:grid;gap:8px}
 #appinviteerror:empty{display:none}
+
+.test-goal{color:var(--cyan,#5bf5ff);font-weight:700;overflow-wrap:anywhere}
+.test-settings{border:1px solid var(--line,#484064);border-radius:1rem;padding:.75rem;min-width:0;margin:1rem 0}
+.test-settings legend{padding-inline:.35rem;font-weight:700}
+.guide-example form,form.guide-example{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.guide-example input{flex:1;min-width:8rem}
+.guide-example button{min-height:44px}
+.guide-example .sr-only{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
+.quiet-xp{display:block;color:var(--lime,#c3ff57);font-weight:700;margin-top:.5rem}
+#fulltest,#emptyround{min-height:44px}
+#journeystages{white-space:normal;line-height:1.45}
+@media(max-width:420px){.test-settings .test-fields{grid-template-columns:1fr}}
+
+#reviewsourceimage{display:block;max-width:100%;max-height:70vh;object-fit:contain;margin-block:.5rem}
+#syncconflictdialog dd{margin:0 0 .8rem;overflow-wrap:anywhere}
+#syncconflictdialog dt{font-weight:700}

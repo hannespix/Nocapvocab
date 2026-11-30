@@ -5,6 +5,22 @@ import {isModernOffice, officeSections, pdfImportParts, pdfSections, textSection
 import {handwritingSuggestions, matchIndex, pairKey} from './word-management.js';
 
 const PAGE_SIZE = 24;
+export function selectSafeRows(rows) {
+  for(const row of rows)if(!row.original.uncertain)row.checked=!!(row.en.trim()&&row.de.trim());
+}
+export function importSelection(rows, index) {
+  const selected=new Set();
+  let added=0, reused=0, duplicates=0;
+  for(const row of rows){
+    if(!row.checked||!row.en.trim()||!row.de.trim())continue;
+    const key=pairKey(row.en,row.de);
+    if(selected.has(key)){duplicates++;continue;}
+    selected.add(key);
+    if(index.find(row.en,row.de).type==='exact')reused++;
+    else added++;
+  }
+  return {added,reused,duplicates,total:selected.size};
+}
 const asRows = pairs => pairs.map(([en,de]) => ({en,de,uncertain:false}));
 const wait = (milliseconds, signal) => new Promise((resolve, reject) => {
   const stop = () => { clearTimeout(timer); reject(signal.reason); };
@@ -18,7 +34,7 @@ export function initImport({getDB, hasSession, aiEnabled}) {
   const show = (id, visible) => $(id).classList.toggle('hidden', !visible);
   const tabs = [...document.querySelectorAll('[data-import-method]')];
   const kinds = [...document.querySelectorAll('[data-photo-kind]')];
-  const buttons = ['scan','takephoto','pickphoto','pickdocument','analyzetext','editastext','selectreview','clearreview'];
+  const buttons = ['scan','takephoto','pickphoto','pickdocument','analyzetext','editastext','selectreview','clearreview','selectuncertain','clearselection'];
   let mode = 'photo', photoKind = 'list', review = null, reviewPage = 0, visibleRows = [];
   let busy = false, previewUrl = null, selectedPhoto = null, pending = null, completed = false;
   let skippedLines = [];
@@ -117,13 +133,20 @@ export function initImport({getDB, hasSession, aiEnabled}) {
         badge.hidden = !row.match;
         checkbox.checked = row.checked;
       }
-      const complete = review.filter(row => row.en.trim() && row.de.trim());
-      selected = complete.filter(row => row.checked).length;
-      $('selectreview').querySelector('span').textContent = complete.length && selected === complete.length
-        ? 'Alle abwählen' : 'Alle auswählen';
-      $('reviewstats').textContent = [selected + ' ausgewählt',
-        duplicates ? duplicates + ' bereits vorhanden oder doppelt' : '', similar ? similar + ' ähnlich' : '']
-        .filter(Boolean).join(' · ');
+      const counts = importSelection(review,match);
+      selected=counts.total;
+      const uncertain=review.filter(row=>row.original.uncertain&&!row.checked).length;
+      const complete=review.filter(row=>row.original.uncertain&&!row.checked&&row.en.trim()&&row.de.trim()).length;
+      $('reviewstats').textContent=[counts.added+' neu',counts.reused?counts.reused+' vorhanden':'',
+        counts.duplicates?counts.duplicates+' doppelt ausgewählt':'',uncertain?uncertain+' unsichere offen':'',
+        similar?similar+' ähnlich':''].filter(Boolean).join(' · ');
+      $('uncertainfilter').querySelector('span').textContent='Nur unsichere ('+review.filter(row=>row.original.uncertain).length+')';
+      $('selectuncertain').textContent=complete+' unsichere übernehmen …';
+      $('selectuncertain').disabled=!complete||busy;
+      $('clearselection').disabled=!selected||busy;
+      $('save').querySelector('span').textContent=counts.added
+        ?counts.added+(counts.added===1?' neues Wort speichern':' neue Wörter speichern')
+        :counts.reused?counts.reused+(counts.reused===1?' vorhandenes Wort übernehmen':' vorhandene Wörter übernehmen'):'Wörter speichern';
     } else {
       const parsed = parsePairs($('pairs').value);
       selected = parsed.pairs.length;
@@ -138,7 +161,7 @@ export function initImport({getDB, hasSession, aiEnabled}) {
     $('reviewtext').disabled = busy || !selected;
     $('analyzetext').disabled = busy || !$('pairs').value.trim();
     $('save').disabled = busy || !review || !!pending || !selected;
-    $('save').querySelector('span').textContent = selected ? selected + (selected === 1 ? ' Wort speichern' : ' Wörter speichern') : 'Wörter speichern';
+
   }
 
   function clearReview() {
@@ -229,6 +252,17 @@ export function initImport({getDB, hasSession, aiEnabled}) {
       const badge = document.createElement('span');
       badge.className = 'import-match';
       card.append(heading, fields, badge);
+      if(original.uncertain){
+        const checkHint=document.createElement('p');
+        checkHint.className='hint';
+        checkHint.textContent='Unsicherer Vorschlag · am Original prüfen';
+        card.append(checkHint);
+      }
+      if(source.type==='book'||original.note){
+        const suggestion=document.createElement('small');
+        suggestion.className='hint';suggestion.textContent='KI-Vorschlag';
+        card.append(suggestion);
+      }
       if (original.note || original.topic) {
         const note = document.createElement('p');
         note.className = 'hint';
@@ -263,6 +297,10 @@ export function initImport({getDB, hasSession, aiEnabled}) {
     const uncertain = result.pairs.filter(pair => pair.uncertain).length;
     $('onlyuncertain').checked = false;
     show('uncertainfilter', !!uncertain);
+    show('selectuncertain',!!uncertain);
+    show('reviewsource',!!previewUrl&&!!uncertain);
+    if(previewUrl&&uncertain)$('reviewsourceimage').src=previewUrl;
+    else $('reviewsourceimage').removeAttribute('src');
     show('reviewwrap', true);
     $('reviewtitle').textContent = result.pairs.length.toLocaleString('de-DE') + ' Wortpaare prüfen';
     renderMode();
@@ -596,9 +634,19 @@ export function initImport({getDB, hasSession, aiEnabled}) {
   $('discardbulk').onclick = () => { if (confirm('Den laufenden Import verwerfen?')) reset(); };
   $('selectreview').onclick = () => {
     if (!review) return;
-    const complete = review.filter(row => row.en.trim() && row.de.trim());
-    const allSelected = complete.every(row => row.checked);
-    for (const row of complete) row.checked = !allSelected;
+    selectSafeRows(review);
+    refreshMatches();
+  };
+  $('clearselection').onclick=()=>{
+    if(!review)return;
+    for(const row of review)row.checked=false;
+    refreshMatches();
+  };
+  $('selectuncertain').onclick=()=>{
+    if(!review)return;
+    const rows=review.filter(row=>row.original.uncertain&&!row.checked&&row.en.trim()&&row.de.trim());
+    if(!rows.length||!confirm(rows.length+' unsichere Wortpaare übernehmen? Vergleiche sie zuerst mit der Vorlage.'))return;
+    for(const row of rows)row.checked=true;
     refreshMatches();
   };
   $('onlyuncertain').onchange = () => { reviewPage = 0; renderRows(); };
@@ -607,6 +655,7 @@ export function initImport({getDB, hasSession, aiEnabled}) {
   $('clearreview').onclick = () => { if (confirm('Die noch nicht gespeicherte Vorschau verwerfen?')) reset(); };
   $('importagain').onclick = () => { reset(); focusStep('import-title'); };
   $('editastext').onclick = () => {
+    if(review.some(row=>row.original.uncertain)&&!confirm('Nur deine ausgewählten Wortpaare und übersprungenen Textzeilen werden zum Bearbeiten übernommen. Fortfahren?'))return;
     const value = [...getPairs().map(pair => pair.slice(0,2).join(' ; ')), ...skippedLines].join('\n');
     mode = 'text';
     skippedLines = [];

@@ -9,13 +9,19 @@ export function renderJourney(db,onAvatar,{from=null}={}){
  const activeIndex=complete?4:Math.min(4,test?state.stations:Math.floor(state.position/20));
  const wordsUntilNext=test?state.nextRemaining:20-state.position%20;
  const unit=(count)=>test?(count===1?'Wort':'Wörter'):(count===1?'Lernschritt':'Lernschritte');
- const motion=db.preferences.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const motion=!db.preferences.quiet&&db.preferences.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
  document.getElementById('journeytitle').textContent=route.title;document.getElementById('rankname').textContent=state.rank;
  document.getElementById('journeyscope').textContent=test?'Testreise · '+state.testName:'Allgemeine Sprachreise';
  document.getElementById('journeylearn').textContent=db.session?'Zur Lernrunde':isRecallMode(db.settings.mode)?'Lernrunde vorbereiten':'Jetzt tippen';
- document.getElementById('journeyrankhint').textContent=complete?'Alle Testwörter aus dem Kopf gewusst.':
+ document.getElementById('journeyrankhint').textContent=complete?'Alle Testwörter im gewählten Modus aus dem Kopf abgerufen.':
   empty?'Füge diesem Test Vokabeln hinzu.':state.next?`${state.nextRemaining} ${unit(state.nextRemaining)} bis ${state.next.name}`:'Höchster Rang erreicht. Deine Reise geht weiter.';
- document.getElementById('journeydistance').textContent=test?`${state.distance} von ${state.goal} gelernt`:`${state.distance} ${unit(state.distance)} · Tour ${state.tour}`;
+ document.getElementById('journeydistance').textContent=test?`${state.distance} von ${state.goal} aus dem Kopf`:`${state.distance} ${unit(state.distance)} · Tour ${state.tour}`;
+ const stages=document.getElementById('journeystages');
+ if(test){
+  const {practiced,spaced,due,legacy}=state.progress;
+  stages.textContent=[practiced+' geübt',spaced+' nach Abstand bestätigt',due+' heute wiederholen',
+   legacy?legacy+' aus früheren Runden':''].filter(Boolean).join(' · ');
+ }else stages.textContent='Deine Sprachreise';
  document.getElementById('journeynext').textContent=complete?'Ziel erreicht!':empty?'Füge diesem Test Vokabeln hinzu.':`Noch ${wordsUntilNext} ${unit(wordsUntilNext)} bis ${route.stops[activeIndex]}.`;
  document.getElementById('journeyprogress').value=state.position;
  document.getElementById('journeygoal').textContent=route.stops[activeIndex];
@@ -25,7 +31,7 @@ export function renderJourney(db,onAvatar,{from=null}={}){
  scene.onpointerleave=()=>{scene.style.setProperty('--drift-x','0px');scene.style.setProperty('--drift-y','0px');};
  const picker=document.getElementById('avatarpicker');picker.replaceChildren();for(const [id,name,animal]of characters){const b=document.createElement('button');b.type='button';b.className='avatar-choice';b.setAttribute('aria-label',animal+' auswählen');b.setAttribute('aria-pressed',db.journey.avatar===id);const art=document.createElement('span');art.className='avatar-sprite sprite-'+id;art.setAttribute('aria-hidden','true');const text=document.createElement('strong');text.textContent=name;const type=document.createElement('small');type.textContent=animal;b.append(art,text,type);b.onclick=()=>onAvatar(id);picker.append(b);}
  svg.replaceChildren();const node=(tag,attrs={},parent=svg)=>{const n=document.createElementNS(NS,tag);for(const[k,v]of Object.entries(attrs))n.setAttribute(k,v);parent.append(n);return n;};
- node('title').textContent=test?`${state.testName}. ${state.distance} von ${state.goal} gelernt.`:`Reisekarte ${route.title}. ${state.distance} ${unit(state.distance)}.`;
+ node('title').textContent=test?`${state.testName}. ${state.distance} von ${state.goal} aus dem Kopf.`:`Reisekarte ${route.title}. ${state.distance} ${unit(state.distance)}.`;
  const defs=node('defs'),gradient=node('linearGradient',{id:'trackGradient',x1:'0%',y1:'100%',x2:'100%',y2:'0%'},defs);node('stop',{offset:'0%','stop-color':'#5bf5ff'},gradient);node('stop',{offset:'55%','stop-color':'#a879ff'},gradient);node('stop',{offset:'100%','stop-color':'#ff58c4'},gradient);
  const glow=node('filter',{id:'routeGlow',x:'-100%',y:'-100%',width:'300%',height:'300%'},defs);node('feGaussianBlur',{stdDeviation:6},glow);
  const d='M275 805 C440 780 480 675 355 635 S115 620 185 510 S470 415 355 335 S165 300 215 210 S350 160 402 95';

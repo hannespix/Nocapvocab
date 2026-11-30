@@ -1,3 +1,4 @@
+import {assessmentProfile} from './learning-core.js';
 import {androidApp, apiFetch, publicOrigin, androidOpenLink, shareAvailable, shareLink, copyText} from './platform.js';
 import {snapshotTest,importSharedTest,splitTestShareItems} from './test-sharing-core.js';
 export function initTestSharing(app){
@@ -8,13 +9,21 @@ export function initTestSharing(app){
  const field=(label,control)=>{const wrap=make('label',label);wrap.append(control);return wrap;};
  const input=(name,max=500)=>{const node=make('input');node.setAttribute('aria-label',name);node.maxLength=max;return node;};
  const linkFor=id=>publicOrigin+'/#test='+id;
+ const profileLabel=(language,value)=>{
+  const profile=assessmentProfile(value),foreign=language==='fr'?'Französisch':'Englisch';
+  const direction=profile.direction==='de'?'Deutsch → '+foreign:foreign+' → Deutsch';
+  const activity={write:'Schreiben',dictate:'Diktieren',forms:'Drei Stammformen'}[profile.activity];
+  return [direction,activity,profile.spelling==='strict'?'Wie im Test':'Varianten erlaubt'].join(' · ');
+ };
+
  function open(title){generation++;heading.textContent=title;body.replaceChildren();status.textContent='';if(!dialog.open)dialog.showModal();return generation;}
  async function api(path='',data){const actor=app.getStore().user?.id;const response=await apiFetch('/api/test-shares'+path,{method:data?'POST':'GET',headers:data?{'Content-Type':'application/json'}:undefined,body:data?JSON.stringify(data):undefined,cache:'no-store',signal:AbortSignal.timeout(15000)});const result=await response.json();if(actor!==app.getStore().user?.id)throw Error('Das Konto hat sich geändert. Bitte erneut öffnen.');if(!response.ok)throw Object.assign(Error(result.message||'Bitte erneut versuchen.'),{code:result.code});return result;}
  function signin(id){const link=make('a',androidApp?'Konto verbinden':'Mit ChatGPT anmelden','primary');link.href='/signin-with-chatgpt?return_to='+encodeURIComponent('/#'+(id?'test='+id:'learn'));link.target='_top';body.append(make('p','Zum Veröffentlichen und Antworten brauchst du ein Konto. Eine eigene Kopie kannst du auch ohne Anmeldung speichern.','hint'),link);}
  function linkBox(id){const row=make('div',undefined,'share-link-row'),url=input('Link zum Vokabeltest',1000);url.readOnly=true;url.value=linkFor(id);const copy=button('Link kopieren',async()=>{try{await copyText(url.value);status.textContent='Link kopiert.';}catch{url.focus();url.select();status.textContent='Bitte den markierten Link kopieren.';}});const send=button('Teilen',async()=>{if(!shareAvailable()){copy.click();return;}try{await shareLink({title:'NoCapVocab Vokabeltest',text:'Lerne mit mir diesen Wortschatz.',url:url.value});}catch(error){if(error.name!=='AbortError')status.textContent='Bitte „Link kopieren“ verwenden.';}});row.append(url,copy,send);return row;}
  async function openManager(testId){
-  const gen=open('Tests teilen & Rückmeldungen'),db=app.getDB(),test=db.tests.find(t=>t.id===testId);
-  if(test){body.append(make('h3',test.name),make('p','Teile eine Kopie dieses Wortschatzes. Freunde lernen mit ihrer eigenen Liste und schicken dir Vorschläge. Jeder mit dem Link kann die Wörter 90 Tage lang sehen.','hint'));
+  const gen=open('Vokabelliste teilen'),db=app.getDB(),test=db.tests.find(t=>t.id===testId);
+  if(test){body.append(make('h3',test.name),make('p','Teile eine Kopie dieses Wortschatzes. Freunde lernen mit ihrer eigenen Liste und schicken dir Vorschläge. Der Link ist 90 Tage gültig und kann vorher deaktiviert werden.','hint'));
+   body.append(make('p',profileLabel(test.language,test.profile),'hint'));
    if(test.sourceShareId)body.append(button('Zum Original & Rückmeldung senden',()=>openShared(test.sourceShareId)));
    const output=make('div'),progress=make('p','','hint');
    progress.setAttribute('role','status');
@@ -39,7 +48,14 @@ export function initTestSharing(app){
   if(!app.getStore().user){signin();return;}
   const list=make('div',undefined,'shared-test-list');body.append(make('h3','Deine veröffentlichten Testlisten'),list);status.textContent='Wird geladen …';
   try{const result=await api();if(gen!==generation)return;const shares=result.shares.filter(s=>!testId||s.testId===testId);status.textContent='';if(!shares.length)list.append(make('p',testId?'Noch kein Link für diesen Test erstellt.':'Wähle unter „Einstellungen → Tests“ einen Test und tippe auf „Testlink“.','hint'));
-   for(const share of shares){const card=make('article',undefined,'share-card');card.append(make('strong',share.title),make('p',share.pending+' offene Rückmeldungen · bis '+new Date(share.expiresAt).toLocaleDateString('de'),'hint'),button('Öffnen & Rückmeldungen',()=>openShared(share.id)),linkBox(share.id));list.append(card);}
+   for(const share of shares){const card=make('article',undefined,'share-card');card.append(make('strong',share.title),make('p',share.pending+' offene Rückmeldungen · bis '+new Date(share.expiresAt).toLocaleDateString('de'),'hint'),button('Öffnen & Rückmeldungen',()=>openShared(share.id)),linkBox(share.id));
+    const revoke=button('Link deaktivieren',async()=>{
+     if(!confirm('Link für „'+share.title+'“ deaktivieren? Bereits gespeicherte Kopien bleiben nutzbar.'))return;
+     revoke.disabled=true;
+     try{await api('/'+share.id+'/revoke',{});if(gen===generation){card.remove();status.textContent='Testlink deaktiviert.';}}
+     catch(error){if(gen===generation)status.textContent=error.message;revoke.disabled=false;}
+    },'text-button');
+    card.append(revoke);list.append(card);}
    if(!testId){const copies=app.getDB().tests.filter(t=>t.sourceShareId);if(copies.length)body.append(make('h3','Von Freunden übernommen'));for(const copy of copies)body.append(button(copy.name+' · Original öffnen',()=>openShared(copy.sourceShareId)));}
   }catch(error){if(gen===generation)status.textContent=error.message;}
  }
@@ -102,6 +118,7 @@ export function initTestSharing(app){
    if(Number.isSafeInteger(result.wordCount)&&share.items.length!==result.wordCount)throw Error('Der Test konnte nicht vollständig geladen werden.');
    heading.textContent=share.title;status.textContent='';
    body.append(make('p',share.items.length+' Wörter · '+(share.language==='fr'?'Französisch':'Englisch')+(share.date?' · Test am '+new Date(share.date+'T12:00:00').toLocaleDateString('de'):''),'hint'));
+   body.append(make('p',profileLabel(share.language,share.profile),'test-goal'));
    if(!result.isOwner){const existing=app.getDB().tests.find(t=>t.sourceShareId===id);body.append(button(existing?'Meine Kopie lernen':'Als eigenen Test übernehmen',()=>{try{const test=importSharedTest(app.getDB(),share);app.persist();app.render();dialog.close();app.activate(test);app.toast('Eigene Testkopie bereit. Unter „Hinzufügen“ kannst du ihr weitere Wörter zuordnen.');}catch(error){status.textContent=error.message;}},'primary'),make('p','Deine Kopie gehört dir. Ergänzungen und Änderungen daran verändern das Original nicht. Vorschläge sendest du unten ausdrücklich ab.','hint'));}
    const appUrl=androidOpenLink('test',id);if(appUrl){const link=make('a','In NoCapVocab Lernen öffnen','text-button');link.href=appUrl;body.append(link);}
    body.append(linkBox(id),wordPreview(share.items));

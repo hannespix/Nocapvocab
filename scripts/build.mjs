@@ -22,8 +22,8 @@ for(const [url,file,type] of [
  assets[url]={body:(await readFile(file)).toString('base64'),type};
 }
 const core=(await readFile('public/learning-core.js','utf8')).replace(/export /g,'');
-const account=(await readFile('server/account.js','utf8')).replace("import {migrateDatabase} from '../public/learning-core.js';",'').replace(/export /g,'');
-const challenges=(await readFile('server/challenges.js','utf8')).replace(/export /g,'');
+const account=(await readFile('server/account.js','utf8')).replace(/^import .*?;$/gm,'').replace(/export /g,'');
+const challenges=(await readFile('server/challenges.js','utf8')).replace(/^import .*?;$/gm,'').replace(/export /g,'');
 const education=(await readFile('server/enrich.js','utf8')).replace(/^import \{.*\} from '.*';$/gm,'').replace(/export /g,'');
 const sharingCore=(await readFile('public/test-sharing-core.js','utf8')).replace(/import .*?;\n/g,'').replace(/export /g,'');
 const sharing=(await readFile('server/test-shares.js','utf8')).replace(/import .*?;\n/g,'').replace(/export /g,'');

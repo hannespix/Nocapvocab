@@ -22,25 +22,117 @@ const groups=[
  ['learnt','learned'],['dreamt','dreamed'],['spelt','spelled'],['burnt','burned'],['smelt','smelled']
 ];
 const equivalents=new Map(groups.flatMap(g=>g.map(w=>[w,g[0]])));
+export const DAY = 86_400_000;
+export const RECALL_PROFILE = {direction:'de', spelling:'strict', activity:'write'};
+export function assessmentProfile(value) {
+ return {
+  direction:value?.direction==='en'&&value?.activity!=='forms'?'en':'de',
+  spelling:value?.spelling==='practice'?'practice':'strict',
+  activity:['dictate','forms'].includes(value?.activity)?value.activity:'write'
+ };
+}
+export function assessmentKey(value) {
+ const {direction,spelling,activity}=assessmentProfile(value);
+ return [direction,spelling,activity].join(':');
+}
+export function verbForms(word) {
+ const listed=word.en.split(/\s+[–—]\s+/).map(value=>value.trim());
+ if(listed.length===3&&listed.every(Boolean))return listed;
+ const education=word.education;
+ if(word.language==='en'&&education?.verbType==='irregular'&&education.forms?.length===3)
+  return education.forms.map(form=>form.text.trim()).filter(Boolean);
+ return [];
+}
+const orthography=s=>String(s??'').normalize('NFC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
 export const normalize=s=>String(s??'').normalize('NFKC').toLocaleLowerCase('en').replace(/[’‘]/g,"'").replace(/[.!?]/g,'').replace(/\s+/g,' ').trim();
 const bare=(s,lang)=>normalize(s).replace(lang==='en'?/^to\s+/:lang==='de'?/^(?:der|die|das|ein|eine)\s+/:/$^/,'');
 const canonical=(s,lang)=>lang==='en'?s.replace(/[a-z]+/g,t=>equivalents.get(t)||t):s;
-export function answerVariants(expected,lang='en',aliases=[]){
+export function answerVariants(expected,lang='en',aliases=[],strict=false){
  const values=[expected,...aliases].flatMap(s=>String(s||'').split(/\s*[;/|]\s*/)).filter(Boolean);
  // Comma-separated meanings are alternatives; comma-separated English verb forms are not guessed.
  if(lang==='de')values.push(...values.flatMap(s=>s.split(/\s*,\s*/)));
- return [...new Set(values.map(v=>bare(v,lang)).filter(Boolean))];
+ return [...new Set(values.map(v=>strict?orthography(v):bare(v,lang)).filter(Boolean))];
 }
-export function judgeAnswer(value,expected,lang='en',aliases=[]){
- const actual=bare(value,lang);const targets=answerVariants(expected,lang,aliases);if(!actual)return {correct:false,variant:false};
+export function judgeAnswer(value,expected,lang='en',aliases=[],options={}){
+ if(options.forms){
+  const answers=String(value??'').split(/\s*[,;/|–—]\s*/);
+  const forms=verbForms({en:expected});
+  if(answers.length!==3||forms.length!==3)return {correct:false,variant:false};
+  const results=forms.map((form,index)=>judgeAnswer(answers[index],form,'en',[],{strict:options.strict}));
+  const correct=results.every(result=>result.correct);
+  return {correct,variant:correct&&results.some(result=>result.variant)};
+ }
+ const actual=options.strict?orthography(value):bare(value,lang);
+ const targets=answerVariants(expected,lang,aliases,options.strict);if(!actual)return {correct:false,variant:false};
  if(targets.includes(actual))return {correct:true,variant:false};
- if(lang==='en'&&targets.some(t=>canonical(t,lang)===canonical(actual,lang)))return {correct:true,variant:true};
+ if(!options.strict&&lang==='en'&&targets.some(t=>canonical(t,lang)===canonical(actual,lang)))return {correct:true,variant:true};
  return {correct:false,variant:false};
 }
 export const primaryEnglish=text=>String(text).split(/\s+[–—]\s+/)[0].trim();
 export const isDifficult=w=>!!w.lastWrong||((w.mistakes||0)>0&&(w.level||0)<2);
 export const isDue=(w,now=Date.now())=>!w.recalled||!w.due||w.due<=now;
 export const isRecallMode=mode=>mode==='type'||mode==='speak';
+export function answerIssue(value,expected,language,aliases=[],options={}) {
+ if(options.forms)return 'Schreib alle drei Formen in der Reihenfolge auf der Karte.';
+ const actual=orthography(value),wanted=orthography(expected);
+ const formatless=text=>text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+ if(actual!==wanted&&actual.toLowerCase()===wanted.toLowerCase())
+  return 'Achte auf die Groß- und Kleinschreibung.';
+ if(language==='fr'&&actual!==wanted&&formatless(actual)===formatless(wanted))
+  return 'Schau dir die Akzente in der Lösung an.';
+ if(options.strict){
+  const relaxed=judgeAnswer(value,expected,language,aliases);
+  if(relaxed.variant)return 'Diese Schreibvariante gibt es auch. In diesem Test wird '+wanted+' erwartet.';
+  if(relaxed.correct)return 'Achte auf die vollständige Schreibweise in der Lösung.';
+ }
+ return '';
+}
+export function advanceRecall(previous,correct,now) {
+ if(!correct)return {stage:previous?.stage||0,at:now,due:0,wrong:true};
+ if(!previous?.stage)return {stage:1,at:now,due:now+DAY,wrong:false};
+ if(previous.wrong){
+  return {...previous,at:now,due:now+DAY,wrong:false};
+ }
+ if(now<previous.due)return previous;
+ const stage=Math.min(4,previous.stage+1);
+ return {stage,at:now,due:now+[0,1,3,7,14][stage]*DAY,wrong:false};
+}
+function cleanRecall(value) {
+ if(!value||typeof value!=='object')return null;
+ const stage=count(value.stage,4);
+ return {stage,at:count(value.at,1e14),due:count(value.due,1e14),wrong:value.wrong===true};
+}
+export function testProgress(test,now=Date.now()) {
+ const words=test.wordIds;
+ const progress={practiced:0,recalled:0,spaced:0,due:0,new:0,legacy:0};
+ const old=new Set(test.recalledWordIds||[]);
+ for(const id of words){
+  const proof=test.proof?.[id];
+  if(proof||old.has(id))progress.practiced++;
+  if(proof?.stage)progress.recalled++;
+  if(proof?.stage>=2&&!proof.wrong)progress.spaced++;
+  if(proof?.wrong||proof?.stage&&proof.due<=now)progress.due++;
+  else if(!proof?.stage)progress.new++;
+  if(old.has(id)&&!proof?.stage)progress.legacy++;
+ }
+ return progress;
+}
+export function dailySelection(words,size,test,now=Date.now(),focus='due') {
+ const progress=word=>test?test.proof?.[word.id]:word.practice;
+ const due=words.filter(word=>{const p=progress(word);return p?.wrong||p?.stage&&p.due<=now;});
+ due.sort((a,b)=>Number(!!progress(b).wrong)-Number(!!progress(a).wrong)||progress(a).due-progress(b).due);
+ const fresh=words.filter(word=>!progress(word)?.stage&&!progress(word)?.wrong).sort((a,b)=>a.seen-b.seen);
+ const reserve=fresh.length?Math.max(1,Math.round(size*.4)):0;
+ const repeat=due.slice(0,Math.max(size-reserve,size-fresh.length));
+ const added=fresh.slice(0,size-repeat.length);
+ const picked=[...repeat,...added];
+ if(focus==='all'&&picked.length<size){
+  const selected=new Set(picked.map(word=>word.id));
+  picked.push(...words.filter(word=>!selected.has(word.id)).slice(0,size-picked.length));
+ }
+ return {words:picked,repeat:repeat.length,fresh:added.length};
+}
+
 export function filterWords(words,{lesson='',focus='due',topic='',language=''}={},now=Date.now()){
  return words.filter(w=>(!language||(w.language||'en')===language)&&(!lesson||w.lesson===lesson)&&(!topic||w.topic===topic)&&(focus==='all'||focus==='due'&&isDue(w,now)||focus==='difficult'&&isDifficult(w)||focus==='new'&&!(w.seen||w.level)));
 }
@@ -113,15 +205,18 @@ export function learningStreak(history,today=new Date()){
 }
 const SAMPLE=[['apple','Apfel'],['beautiful','schön'],['to discover','entdecken'],['exciting','spannend'],['neighbour','Nachbar'],['dangerous','gefährlich'],['journey','Reise'],['to borrow','ausleihen'],['environment','Umwelt'],['to explain','erklären'],['surprised','überrascht'],['usually','normalerweise'],['although','obwohl'],['to decide','entscheiden'],['important','wichtig'],['adventure','Abenteuer'],['to improve','verbessern'],['different','verschieden'],['to remember','sich erinnern'],['to practise','üben']];
 const uid=()=>crypto.randomUUID();
+const usableId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(value)&&value!=='__proto__'&&value!=='constructor'&&value!=='prototype';
 export function newWord(en,de,lesson='Meine Vokabeln',language='en'){return {id:uid(),language:language==='fr'?'fr':'en',travelDay:'',en:en.trim(),de:de.trim(),lesson:lesson.trim()||'Meine Vokabeln',topic:'',level:0,due:0,seen:0,mistakes:0,lastWrong:false,aliases:{en:[],de:[]}};}
-export function newDatabase(){return {recallVersion:1,words:SAMPLE.map(([en,de])=>newWord(en,de,'Starter')),stars:0,streak:0,total:0,correct:0,history:{},imports:[],journey:{avatar:'capybara',distance:{en:0,fr:0}},tests:[],preferences:{motion:true,haptics:true,sound:false},settings:{language:'en',target:'everyday',testId:'',testPractice:'mastery',topic:'',lesson:'',focus:'due',size:10,mode:'choice',direction:'random'},session:null};}
+export function newDatabase(){return {recallVersion:1,assessmentVersion:1,words:SAMPLE.map(([en,de])=>newWord(en,de,'Starter')),stars:0,streak:0,total:0,correct:0,history:{},imports:[],journey:{avatar:'capybara',distance:{en:0,fr:0}},tests:[],preferences:{motion:true,haptics:true,sound:false,quiet:false},settings:{language:'en',target:'everyday',testId:'',testPractice:'mastery',topic:'',lesson:'',focus:'due',size:10,mode:'choice',direction:'de'},session:null};}
 const count=(v,max=1e9)=>Number.isFinite(v)&&v>=0?Math.min(max,Math.floor(v)):0;
 function cleanSessionChallenge(c){if(!c||typeof c.id!=='string'||!Number.isInteger(c.correct)||c.correct<0||c.correct>20)return null;return {id:c.id.slice(0,32),nickname:typeof c.nickname==='string'?c.nickname.slice(0,40):'Lernbuddy',correct:c.correct,title:typeof c.title==='string'?c.title.slice(0,100):'Challenge'};}
 export function migrateDatabase(input){
  if(!input||!Array.isArray(input.words)||input.words.length>10000||!input.words.every(w=>w&&typeof w.en==='string'&&typeof w.de==='string'&&w.en.trim()&&w.de.trim()))throw Error('Keine gültige Vokabel-Sicherung.');
- const base=newDatabase(),ids=new Set();const words=input.words.map(w=>{const id=typeof w.id==='string'&&!ids.has(w.id)?w.id:uid();ids.add(id);return {id,...(w.recalled===true?{recalled:true}:{}),...(typeof w.context==='string'&&w.context.trim()?{context:w.context.trim().slice(0,300)}:{}),education:cleanEducation(w.education),language:w.language==='fr'?'fr':'en',travelDay:typeof w.travelDay==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(w.travelDay)?w.travelDay:'',topic:typeof w.topic==='string'?w.topic.trim().slice(0,100):'',en:w.en.slice(0,500),de:w.de.slice(0,500),lesson:typeof w.lesson==='string'&&w.lesson.trim()?w.lesson.slice(0,100):'Meine Vokabeln',level:count(w.level,5),due:count(w.due,1e14),seen:count(w.seen??w.level),mistakes:count(w.mistakes),lastWrong:!!w.lastWrong,aliases:{en:Array.isArray(w.aliases?.en)?w.aliases.en.filter(x=>typeof x==='string').slice(0,20):[],de:Array.isArray(w.aliases?.de)?w.aliases.de.filter(x=>typeof x==='string').slice(0,20):[]}};});
+ const base=newDatabase(),ids=new Set();const words=input.words.map(w=>{const id=usableId(w.id)&&!ids.has(w.id)?w.id:uid();ids.add(id);return {id,...(cleanRecall(w.practice)?{practice:cleanRecall(w.practice)}:{}),...(w.recalled===true?{recalled:true}:{}),...(typeof w.context==='string'&&w.context.trim()?{context:w.context.trim().slice(0,300)}:{}),education:cleanEducation(w.education),language:w.language==='fr'?'fr':'en',travelDay:typeof w.travelDay==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(w.travelDay)?w.travelDay:'',topic:typeof w.topic==='string'?w.topic.trim().slice(0,100):'',en:w.en.slice(0,500),de:w.de.slice(0,500),lesson:typeof w.lesson==='string'&&w.lesson.trim()?w.lesson.slice(0,100):'Meine Vokabeln',level:count(w.level,5),due:count(w.due,1e14),seen:count(w.seen??w.level),mistakes:count(w.mistakes),lastWrong:!!w.lastWrong,aliases:{en:Array.isArray(w.aliases?.en)?w.aliases.en.filter(x=>typeof x==='string').slice(0,20):[],de:Array.isArray(w.aliases?.de)?w.aliases.de.filter(x=>typeof x==='string').slice(0,20):[]}};});
  const settings={...base.settings};for(const key of Object.keys(settings)){if(input.settings?.[key]!==undefined)settings[key]=input.settings[key];}if(!['en','fr'].includes(settings.language))settings.language='en';if(!['due','all','difficult','new'].includes(settings.focus))settings.focus='due';if(!['choice','type','speak'].includes(settings.mode))settings.mode='choice';if(!['random','en','de'].includes(settings.direction))settings.direction='random';if(![5,10,20].includes(settings.size))settings.size=10;if(!words.some(w=>w.lesson===settings.lesson))settings.lesson='';
- const testIds=new Set();const tests=(Array.isArray(input.tests)?input.tests:[]).slice(0,100).filter(t=>t&&typeof t.name==='string'&&t.name.trim()&&Array.isArray(t.wordIds)).map(t=>{const id=typeof t.id==='string'&&!testIds.has(t.id)?t.id:uid();testIds.add(id);const wordIds=[...new Set(t.wordIds.filter(id=>ids.has(id)))];const members=new Set(wordIds);const recalledWordIds=Array.isArray(t.recalledWordIds)?[...new Set(t.recalledWordIds.filter(id=>members.has(id)))]:[];return {id,sourceShareId:typeof t.sourceShareId==='string'&&/^[a-f0-9]{32}$/.test(t.sourceShareId)?t.sourceShareId:'',language:t.language==='fr'?'fr':'en',name:t.name.trim().slice(0,100),date:typeof t.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)?t.date:'',wordIds,...(recalledWordIds.length?{recalledWordIds}:{})};});if(!['everyday','test'].includes(settings.target))settings.target='everyday';if(!tests.some(t=>t.id===settings.testId&&t.language===settings.language))settings.testId=tests.find(t=>t.language===settings.language)?.id||'';
+ const testIds=new Set();const tests=(Array.isArray(input.tests)?input.tests:[]).slice(0,100).filter(t=>t&&typeof t.name==='string'&&t.name.trim()&&Array.isArray(t.wordIds)).map(t=>{const id=usableId(t.id)&&!testIds.has(t.id)?t.id:uid();testIds.add(id);const wordIds=[...new Set(t.wordIds.filter(id=>ids.has(id)))];const members=new Set(wordIds);const recalledWordIds=Array.isArray(t.recalledWordIds)?[...new Set(t.recalledWordIds.filter(id=>members.has(id)))]:[];const profile=assessmentProfile(t.profile);
+ const proof=Object.fromEntries(wordIds.flatMap(id=>{const value=cleanRecall(t.proof?.[id]);return value?[[id,value]]:[];}));
+ return {id,...(t.profile||Object.keys(proof).length?{profile,proof}:{}),sourceShareId:typeof t.sourceShareId==='string'&&/^[a-f0-9]{32}$/.test(t.sourceShareId)?t.sourceShareId:'',language:t.language==='fr'?'fr':'en',name:t.name.trim().slice(0,100),date:typeof t.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)?t.date:'',wordIds,...(recalledWordIds.length?{recalledWordIds}:{})};});if(!['everyday','test'].includes(settings.target))settings.target='everyday';if(!tests.some(t=>t.id===settings.testId&&t.language===settings.language))settings.testId=tests.find(t=>t.language===settings.language)?.id||'';
  if(typeof settings.topic!=='string')settings.topic='';
  if(!['mastery','round'].includes(settings.testPractice))settings.testPractice='mastery';
  const imports=[];
@@ -135,7 +230,7 @@ export function migrateDatabase(input){
   const wordIdSet=new Set(wordIds);
   const readIds=value=>Array.isArray(value)?[...new Set(value.filter(id=>wordIdSet.has(id)))]:[];
   const testId=tests.some(t=>t.id===entry.testId&&t.language===language)?entry.testId:'';
-  imports.push({id:entry.id,language,name:entry.name.trim().slice(0,120),source:['photo','file','text','book'].includes(entry.source)?entry.source:'text',date:count(entry.date,1e14),wordIds,createdIds:readIds(entry.createdIds),linkedIds:testId?readIds(entry.linkedIds):[],testId,createdTest:!!testId&&entry.createdTest===true});
+  imports.push({id:entry.id,language,name:entry.name.trim().slice(0,120),source:['photo','file','text','book'].includes(entry.source)?entry.source:'text',date:count(entry.date,1e14),wordIds,createdIds:readIds(entry.createdIds),linkedIds:testId?readIds(entry.linkedIds):[],testId,createdTest:!!testId&&entry.createdTest===true,...(entry.cardJob===true?{cardJob:true}:{})});
  }
  const history={};for(const [day,h] of Object.entries(input.history||{})){if(/^\d{4}-\d{2}-\d{2}$/.test(day)&&h&&typeof h==='object')history[day]={total:count(h.total),correct:Math.min(count(h.correct),count(h.total))};}
  const readSession=s=>{
@@ -160,35 +255,62 @@ export function migrateDatabase(input){
     answered-(items.length-pending.length+results.length);
    mastery={pending,reviews:due,attempts:answered,mistakes};
   }else if(results.length>items.length||!results.every((r,i)=>r?.id===items[i].id&&typeof r.correct==='boolean'))return null;
-  return {language:s.language==='fr'?'fr':(words.find(w=>w.id===items[0].id)?.language||'en'),journeyStart:count(s.journeyStart),challenge:cleanSessionChallenge(s.challenge),testId:typeof s.testId==='string'?s.testId:'',testName:typeof s.testName==='string'?s.testName.slice(0,100):'',items,results,index,lesson:typeof s.lesson==='string'?s.lesson:'',mode:['choice','type','speak'].includes(s.mode)?s.mode:'choice',stars:count(s.stars),...(mastery?{mastery}:{})};
+  return {...(s.assessment?{assessment:assessmentProfile(s.assessment)}:{}),language:s.language==='fr'?'fr':(words.find(w=>w.id===items[0].id)?.language||'en'),journeyStart:count(s.journeyStart),challenge:cleanSessionChallenge(s.challenge),testId:typeof s.testId==='string'?s.testId:'',testName:typeof s.testName==='string'?s.testName.slice(0,100):'',items,results,index,lesson:typeof s.lesson==='string'?s.lesson:'',mode:['choice','type','speak'].includes(s.mode)?s.mode:'choice',stars:count(s.stars),...(mastery?{mastery}:{})};
  };
  const session=readSession(input.session),recent=readSession(input.recentRound);
  const recentRound=recent&&!recent.mastery&&recent.results.length===recent.items.length?recent:null;
  if(session)settings.language=session.language;
- return {...base,words,journey:{avatar:['owl','fox','bot'].includes(input.journey?.avatar)?input.journey.avatar:base.journey.avatar,distance:{en:count(input.journey?.distance?.en),fr:count(input.journey?.distance?.fr)}},stars:count(input.stars),streak:count(input.streak),total:count(input.total),correct:Math.min(count(input.correct),count(input.total)),history,tests,imports,recentRound,preferences:{motion:input.preferences?.motion!==false,haptics:input.preferences?.haptics!==false,sound:input.preferences?.sound===true},settings,session};
+ return {...base,words,journey:{avatar:['owl','fox','bot'].includes(input.journey?.avatar)?input.journey.avatar:base.journey.avatar,distance:{en:count(input.journey?.distance?.en),fr:count(input.journey?.distance?.fr)}},stars:count(input.stars),streak:count(input.streak),total:count(input.total),correct:Math.min(count(input.correct),count(input.total)),history,tests,imports,recentRound,preferences:{motion:input.preferences?.motion!==false,haptics:input.preferences?.haptics!==false,sound:input.preferences?.sound===true,quiet:input.preferences?.quiet===true},settings,session};
 }
-export function recordAnswer(db,word,correct,now=Date.now(),mode=db.session?.mode||db.settings.mode,testId=db.session?.testId??''){
+export function recordAnswer(db,word,correct,now=Date.now(),mode=db.session?.mode||db.settings.mode,testId=db.session?.testId??'',attempt=null){
  db.total++;let stars=0;
  if(correct){db.correct++;db.streak++;stars=10+(db.streak%5===0?20:0);db.stars+=stars;}
  else db.streak=0;
+ const test=testId?db.tests.find(entry=>entry.id===testId&&entry.language===(word.language||'en')):null;
+ const activeTest=test?.wordIds.includes(word.id)?test:null;
+ if(activeTest&&attempt){
+  const profile=assessmentProfile(activeTest.profile);
+  activeTest.proof??={};
+  activeTest.profile=profile;
+  const relevant=attempt.scoped!==false&&attempt.from===profile.direction&&assessmentKey(attempt.profile)===assessmentKey(profile)
+   &&mode===(profile.activity==='dictate'?'speak':'type');
+  if(relevant){
+   activeTest.proof[word.id]=advanceRecall(activeTest.proof[word.id],correct,now);
+  }else if(!activeTest.proof[word.id]){
+   activeTest.proof[word.id]={stage:0,at:0,due:0,wrong:false};
+  }
+ }
  if(isRecallMode(mode)){
-  word.lastWrong=!correct;
+  const schedulesWord=!(attempt&&(attempt.from!=='de'||attempt.profile?.activity==='forms'||mode==='speak'));
+  if(schedulesWord)word.lastWrong=!correct;
   if(correct){
-   awardJourney(db,word,true,now);
-   const test=testId?db.tests.find(entry=>entry.id===testId&&entry.language===(word.language||'en')):null;
-   if(test?.wordIds.includes(word.id)){
-    const verified=test.recalledWordIds??=[];
+   if(schedulesWord)awardJourney(db,word,true,now);
+   if(activeTest&&!attempt){
+    const verified=activeTest.recalledWordIds??=[];
     if(!verified.includes(word.id))verified.push(word.id);
    }
-   word.level=Math.min(5,(word.recalled?word.level:0)+1);
-   word.recalled=true;
-   word.due=now+[0,60000,3600000,86400000,259200000,604800000][word.level];
-  }else{
-   word.mistakes=(word.mistakes||0)+1;word.level=Math.max(0,word.level-1);word.due=0;
+   if(schedulesWord){
+    const priorRecall=word.recalled;
+    word.recalled=true;
+    if(attempt){
+     word.practice=advanceRecall(word.practice,true,now);
+     word.level=word.practice.stage;
+     word.due=word.practice.due;
+    }else{
+     word.level=Math.min(5,(priorRecall?word.level:0)+1);
+     word.due=now+[0,60000,3600000,86400000,259200000,604800000][word.level];
+    }
+   }
+  }else if(schedulesWord){
+   word.mistakes=(word.mistakes||0)+1;
+   if(attempt){word.practice=advanceRecall(word.practice,false,now);word.level=word.practice.stage;}
+   else word.level=Math.max(0,word.level-1);
+   word.due=0;
   }
  }
  word.seen=(word.seen||0)+1;
- const day=localDay(new Date(now));const h=db.history[day]||(db.history[day]={total:0,correct:0});h.total++;if(correct)h.correct++;return stars;
+ const day=localDay(new Date(now));const h=db.history[day]||(db.history[day]={total:0,correct:0});h.total++;if(correct)h.correct++;
+ return stars;
 }
 export function parsePairs(text){
  const pairs=[],invalid=[];for(const [i,line] of text.split(/\r?\n/).entries()){
@@ -204,14 +326,17 @@ export function addPairs(db,pairs,lesson,language=db.settings?.language||'en'){l
 export const RANKS=[{at:0,name:'Rookie'},{at:15,name:'Scout'},{at:40,name:'Explorer'},{at:90,name:'Trailblazer'},{at:180,name:'Voyager'},{at:350,name:'Legend'}];
 export function testRecallCount(test){
  const members=new Set(test.wordIds);
+ if(test.profile||test.proof)return testProgress(test).recalled;
  return (test.recalledWordIds||[]).reduce((total,id)=>total+Number(members.has(id)),0);
 }
 export function clearWordRecall(db,word){
  delete word.recalled;
+ delete word.practice;
  word.travelDay='';
  word.level=0;
  word.due=0;
  for(const test of db.tests){
+  if(test.proof)delete test.proof[word.id];
   if(test.recalledWordIds?.includes(word.id))test.recalledWordIds=test.recalledWordIds.filter(id=>id!==word.id);
  }
 }
@@ -223,7 +348,7 @@ export function journeyStatus(db,language=db.session?.language||db.settings.lang
   const position=goal?distance/goal*100:0;
   const stops=Array.from({length:5},(_,index)=>Math.ceil(goal*(index+1)/5));
   const stations=goal?stops.filter(step=>step<=distance).length:0;
-  return {testId,testName:test.name,goal,distance,position,stations,tour:1,stops,
+  return {testId,testName:test.name,profile:assessmentProfile(test.profile),progress:testProgress(test),goal,distance,position,stations,tour:1,stops,
    rank:RANKS[stations].name,next:goal?RANKS[stations+1]:null,
    nextRemaining:goal&&stations<stops.length?stops[stations]-distance:0};
  }

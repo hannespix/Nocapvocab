@@ -87,7 +87,7 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
       const edit = element('button', '', 'word-edit');
       edit.append(element('strong', word.en), element('small', word.lesson + (word.topic ? ' · ' + word.topic : '')));
       edit.setAttribute('aria-label', selecting ? word.en + ' auswählen oder abwählen' : word.en + ' bearbeiten');
-      const badge = element('span', isDifficult(word) ? 'Nochmal üben' : word.recalled ? 'Gelernt' : word.seen ? 'Schon geübt' : 'Neu',
+      const badge = element('span', isDifficult(word) ? 'Nochmal üben' : word.practice?.stage>=2 ? 'Nach Abstand bestätigt' : word.practice?.stage ? 'Aus dem Kopf' : word.seen ? 'Schon geübt' : 'Neu',
         'word-state' + (isDifficult(word) ? ' difficult' : word.recalled ? ' mastered' : ''));
       const more = element('button', '', 'icon-button word-more-button');
       more.append(uiIcon('more'));
@@ -196,7 +196,7 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
       row.append(actions);
       const cards=importCardProgress(entry);
       if(cards?.missing.length){
-        const status=element('p','','hint');
+        const status=element('p',cards.ready+' von '+cards.total+' Lernkarten fertig.','hint');
         status.setAttribute('role','status');
         const prepare=button('Lernkarten ergänzen','book',()=>{
           prepareImportCards(entry,progress=>{
@@ -297,6 +297,10 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
       return finish(count(test.wordIds.length - before) + ' zum Test „' + test.name + '“ hinzugefügt.');
     }
     if (action === 'removetest' && test) {
+      const affected=test.wordIds.filter(id=>set.has(id)).length;
+      if(!affected)return toast('Die Auswahl enthält keine Wörter aus diesem Test.');
+      if(!await decision(count(affected)+' aus „'+test.name+'“ entfernen?',
+        'Die Vokabeln bleiben in deinem Wortschatz.','Aus dem Test entfernen','Abbrechen')||db!==getDB())return;
       const removed = removeTestWords(db, test, ids);
       return finish(count(removed) + ' aus „' + test.name + '“ entfernt.');
     }

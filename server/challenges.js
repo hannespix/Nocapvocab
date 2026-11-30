@@ -1,11 +1,14 @@
+import {assessmentProfile,verbForms} from '../public/learning-core.js';
 const challengeReply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export function cleanChallenge(input){
  if(!input||!['choice','type','speak'].includes(input.mode)||!Array.isArray(input.items)||!input.items.length||input.items.length>20)throw Error('invalid');
+ const assessment=input.assessment?assessmentProfile(input.assessment):null;
  const clean=(s,n)=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n):'';
  const items=input.items.map(w=>{if(!w||!['en','de'].includes(w.from)||!clean(w.en,500)||!clean(w.de,500))throw Error('invalid');const choices=Array.isArray(w.choices)?w.choices.slice(0,4).map(s=>clean(s,500)).filter(Boolean):[];const expected=w.from==='de'?clean(w.en,500).split(/\s+[–—]\s+/)[0].trim():clean(w.de,500);if(input.mode==='choice'&&(!choices.length||!choices.includes(expected)))throw Error('invalid');return {language:w.language==='fr'?'fr':'en',choices,en:clean(w.en,500),de:clean(w.de,500),from:w.from,aliases:{en:Array.isArray(w.aliases?.en)?w.aliases.en.slice(0,10).map(s=>clean(s,250)).filter(Boolean):[],de:Array.isArray(w.aliases?.de)?w.aliases.de.slice(0,10).map(s=>clean(s,250)).filter(Boolean):[]}};});
+ if(assessment?.activity==='forms'&&input.mode!=='choice'&&items.some(w=>w.language!=='en'||verbForms(w).length!==3))throw Error('invalid');
  if(items.some(w=>w.language!==items[0].language))throw Error('invalid');
  if(!Number.isInteger(input.correct)||input.correct<0||input.correct>items.length)throw Error('invalid');
- return {language:items[0].language,title:clean(input.title,100)||'Meine Vokabel-Challenge',nickname:clean(input.nickname,40)||'Lernbuddy',mode:input.mode,items,correct:input.correct,total:items.length,reported:true};
+ return {...(assessment?{assessment}:{}),language:items[0].language,title:clean(input.title,100)||'Meine Vokabel-Challenge',nickname:clean(input.nickname,40)||'Lernbuddy',mode:input.mode,items,correct:input.correct,total:items.length,reported:true};
 }
 export async function handleChallenge(request,env,ctx){
  if(!env.DB)return challengeReply({message:'Challenges sind gerade nicht verfügbar.'},503);

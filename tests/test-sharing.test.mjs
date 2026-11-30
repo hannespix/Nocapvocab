@@ -93,3 +93,19 @@ test('large uploads can resume and publish atomically with complete pagination a
  assert.equal(accepted.status,200);
  assert.equal(JSON.parse(DB.sqlite.prepare('SELECT state FROM user_progress').get().state).words.at(-1).de,'Letztes Wort');
 });
+
+test('the setter can revoke a link and copied tests retain their assessment',async t=>{
+ const DB=database();t.after(()=>DB.sqlite.close());
+ const db=state(),profile={direction:'en',spelling:'strict',activity:'write'};
+ db.tests[0].profile=profile;
+ const response=await handleTestShares(req('',snapshotTest(db,'test-a')),{DB});
+ const {id}=await response.json();
+ const {share}=await (await handleTestShares(req('/'+id,null,''),{DB})).json();
+ assert.deepEqual(share.profile,profile);
+ const copied=importSharedTest(state(),share);
+ assert.deepEqual(copied.profile,profile);
+ assert.equal((await handleTestShares(req('/'+id+'/revoke',{},'friend'),{DB})).status,404);
+ assert.equal((await handleTestShares(req('/'+id+'/revoke',{}),{DB})).status,200);
+ assert.equal((await handleTestShares(req('/'+id,null,''),{DB})).status,404);
+ assert.equal(copied.wordIds.length,1);
+});
