@@ -61,6 +61,9 @@ wait_for_android_action() {
     return 1
 }
 
+tap_control 'Los geht’s'
+echo 'NoCapVocab displayed and dismissed the first-run learning guide.'
+
 for attempt in {1..8}; do
     ui=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null || true)
     if grep -Fq 'Lernrunde einstellen' <<< "$ui" && grep -Fq "package=\"$app\"" <<< "$ui"; then

@@ -18,6 +18,24 @@ const $=id=>document.getElementById(id),show=(id,visible=true)=>$(id).classList.
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 const menu=initMenu();
 const modes={choice:'Quiz',type:'Tippen',speak:'Sprechen'};
+const modeHints={
+ choice:'Quiz ist zum Einstieg und bringt XP. Beim Tippen oder Sprechen wird die Schreibweise geprüft.',
+ type:'Schreib das Wort richtig aus dem Kopf. Dann gilt es als gelernt.',
+ speak:'Sag das Wort und prüfe den erkannten Text. Ist die Schreibweise richtig, gilt das Wort als gelernt.'
+};
+const guide=$('learningguide'),guideKey='nocapvocab-learning-guide-v1';
+let guideDismissed=false;
+$('guideclose').onclick=() => guide.close();
+$('openguide').onclick=() => guide.showModal();
+guide.addEventListener('close',()=>{
+ guideDismissed=true;
+ try{localStorage.setItem(guideKey,'dismissed');}catch{}
+});
+function showFirstGuide(){
+ if(guideDismissed||page!=='learn'||screen!=='home'||db.session||document.querySelector('dialog[open]'))return;
+ try{if(localStorage.getItem(guideKey)==='dismissed')return;}catch{}
+ guide.showModal();
+}
 let testSharing=null;
 const incomingTestShareId=/^#test=([a-f0-9]{32})$/.exec(location.hash)?.[1];
 const reopenShare=location.hash==='#share';const incomingChallengeId=/^#challenge=([a-f0-9]{32})$/.exec(location.hash)?.[1];let incomingChallenge=null;
@@ -71,10 +89,10 @@ function renderHome(){renderLanguage();const s=db.settings,active=db.session,mas
  const mode=active?.mode||s.mode,recall=isRecallMode(mode);
  const pool=mastery?masteryPool(db,s):learningPool(db,s);
  const directions={random:'Gemischt',en:s.language.toUpperCase()+' → DE',de:'DE → '+s.language.toUpperCase()};
- const wordCount=active?.items.length??(mastery?pool.length:s.size);
+ const wordCount=active?.items.length??(mastery?pool.length:Math.min(pool.length,s.size));
  $('optionssummary').textContent=(mastery?'Ganzer Test':s.size+' Wörter')+' · '+directions[s.direction];
  $('roundsummary').textContent=modes[mode]+' · '+languageName(active?.language||s.language);
- $('roundmodehint').textContent=recall?'Richtig aus dem Kopf zählt als gelernt.':'Quiz zum Einstieg. Gelernt zählt beim Tippen oder Sprechen.';
+ $('roundmodehint').textContent=modeHints[mode];
  $('masteryhint').textContent=recall?'Ein richtiges Wort zählt für die Testreise und wird kurz darauf bestätigt.':'Im Quiz übst du jedes Testwort zweimal richtig. Danach kannst du es aus dem Kopf abrufen.';
  $('rounddetails').textContent=(active?.testName||(s.target==='test'&&test?.name)||s.lesson||'Alle meine Wörter')+' · '+wordCount+(wordCount===1?' Wort':' Wörter');
  $('poolhint').textContent=active
@@ -82,7 +100,7 @@ function renderHome(){renderLanguage();const s=db.settings,active=db.session,mas
   :pool.length?mastery?'Jedes Wort kommt nach der ersten richtigen Antwort kurz wieder.':`${pool.length} Wörter bereit. Du übst ${Math.min(pool.length,s.size)} davon.`:'Keine Wörter für diese Auswahl.';
  $('start').textContent=active?'Weiterspielen':mastery?'Test üben':'LET’S PLAY!';
  $('start').disabled=!active&&!pool.length;show('freshround',!!active);show('practiceall',!active&&!mastery&&!pool.length&&!!learningPool(db,{...s,focus:'all'}).length);
- $('modehint').textContent=recall?'Richtige Antworten zählen als gelernt. Die Lernart bleibt für die Runde gleich.':'Quiz ist zum Einstieg. Wähle Tippen oder Sprechen, damit richtige Antworten als gelernt zählen.';
+ $('modehint').textContent=modeHints[mode]+(active?' Diese Lernart gilt für die laufende Runde.':'');
  $('todaycount').textContent=db.history[localDay()]?.total||0;$('wordcount').textContent=languageWords().length;$('mastered').textContent=languageWords().filter(w=>w.recalled).length;$('learningdays').textContent=learningStreak(db.history);$('accuracy').textContent=(db.total?Math.round(db.correct/db.total*100):0)+' %';$('total').textContent=db.total;$('stars').textContent=db.stars;$('levelname').textContent='Level '+(Math.floor(db.stars/100)+1);$('levelpoints').textContent=(db.stars%100)+' / 100 XP';$('levelprogress').value=db.stars%100;
  const journey=journeyStatus(db);$('homerank').textContent=journey.rank;$('homejourneyhint').textContent=journey.testId?`${journey.testName} · ${journey.distance} von ${journey.goal} gelernt`:journey.distance+(journey.distance===1?' Schritt · ':' Schritte · ')+(20-journey.position%20)+' bis zur nächsten Station';$('weekhistory').replaceChildren();for(let i=6;i>=0;i--){const day=new Date();day.setDate(day.getDate()-i);const n=db.history[localDay(day)]?.total||0;const cell=el('div',undefined,'week-day'+(n?' done':''));cell.append(el('span',day.toLocaleDateString('de',{weekday:'short'})),el('strong',n));cell.title=n+' Antworten am '+day.toLocaleDateString('de');$('weekhistory').append(cell);}
 }
@@ -122,7 +140,7 @@ function renderQuestion(){renderLanguage();stopSpeech();const c=current();if(!c)
  if(s.mode==='speak'){
   const tools=el('div',undefined,'speech-tools');
   const mic=el('button','Antwort sprechen','secondary');
-  const hint=el('p','Danach den Text prüfen und bestätigen.');
+  const hint=el('p','Prüfe die erkannte Schreibweise, bevor du die Antwort abschickst.');
   const permission=el('button','App-Berechtigungen öffnen','text-button hidden');
   permission.type='button';
   permission.onclick=()=>androidApp?.openPermissionSettings?.();
@@ -145,7 +163,7 @@ function renderQuestion(){renderLanguage();stopSpeech();const c=current();if(!c)
    hint.textContent='Ich höre zu …';
    rec.onresult=e=>{
     input.value=e.results[0][0].transcript;
-    hint.textContent='Bitte prüfen. Erst „Antwort prüfen“ wertet deine Antwort.';
+    hint.textContent='Stimmt die Schreibweise? Korrigiere den Text bei Bedarf und tippe auf „Antwort prüfen“.';
     input.focus();
    };
    rec.onerror=e=>{
@@ -188,7 +206,7 @@ function renderFeedback(result,c){
  let message='Die Antwort lautet: '+c.expected;
  if(result.correct){
   const recall=isRecallMode(c.s.mode);
-  message=recall?(result.learned?'Aus dem Kopf gelernt.':'Richtig aus dem Kopf.'):'Im Quiz richtig zugeordnet.';
+  message=recall?(result.learned?'Richtig geschrieben. Als gelernt gespeichert.':'Richtig geschrieben.'):'Im Quiz richtig zugeordnet.';
   if(c.s.mastery)message+=isMasteryConfirmation(c.s)?(recall?' Wort bestätigt.':' Im Quiz bestätigt.'):' Dieses Wort kommt gleich wieder.';
  }
  if(result.variant)message+=' Britische Schreibweise: '+c.expected+'.';
@@ -582,7 +600,7 @@ $('openchallenge').onclick=()=>{if(incomingChallenge)$('challengedialog').showMo
 $('startchallenge').onclick=async()=>{if(!incomingChallenge)return;const incoming=incomingChallenge;if(db.session){$('challengeerror').textContent='Du hast eine offene Runde. Beende sie oder wähle dort „Andere Runde vorbereiten“. Die Challenge bleibt hier für dich bereit.';return;}db.settings.language=incoming.language||'en';renderLanguage();const items=incoming.items.map(item=>{let w=db.words.find(w=>(w.language||'en')===(item.language||'en')&&normalize(w.en)===normalize(item.en)&&normalize(w.de)===normalize(item.de));if(!w){w=newWord(item.en,item.de,'Challenge: '+incoming.title,item.language||'en');w.aliases=item.aliases;db.words.push(w);}return {id:w.id,from:item.from,choices:item.choices?.length?item.choices:undefined,challengeWord:{language:item.language||'en',en:item.en,de:item.de,aliases:item.aliases}};});db.settings.mode=incoming.mode;db.settings.target='everyday';db.settings.lesson='';db.settings.direction=incoming.items.every(item=>item.from===incoming.items[0].from)?incoming.items[0].from:'random';db.session={language:db.settings.language,journeyStart:journeyStatus(db).distance,items,results:[],index:0,mode:incoming.mode,lesson:'Challenge: '+incoming.title,testId:'',testName:incoming.title,stars:0,challenge:{id:incoming.id,nickname:incoming.nickname,correct:incoming.correct,title:incoming.title}};persist();$('challengedialog').close();show('challengebanner',false);setScreen('session');navigate('learn');renderQuestion();};
 store=new AccountStore({onStatus(kind,message){syncMessage=message;$('syncstatus').textContent=message;$('syncnotice').textContent=['offline','error','conflict'].includes(kind)?message:'';show('syncnotice',['offline','error','conflict'].includes(kind));},onChange(state,user){if(lastUserId!==(user?.id||null)){testSharing?.close();document.querySelector('.word-info-dialog')?.close();editorGeneration++;resetEducation();stopSpeech();lastRound=null;summaryRound=null;editing=null;lastLesson='';lastImportTestId='';$('importtestname').value='';$('importtestdate').value='';$('importtest').value='';$('importtopic').value='';$('lesson').value='Meine Vokabeln';$('saved').textContent='';show('importnewtest',false);for(const id of ['worddialog','accountdialog','testdialog'])$(id).close();$('pairs').value='';$('wordsearch').value='';show('learnimported',false);wordCollection.reset();wordImport.reset();setScreen('home');}lastUserId=user?.id||null;db=state;lastRound=db.recentRound||null;undoAction=null;show('toast',false);if(screen==='session'&&!db.session)setScreen('home');render();},chooseInitial(guest){return decision('Dein Lernkonto einrichten',`${guest.words.length} Wörter sind auf diesem Gerät vorhanden. Möchtest du diese und deinen Lernfortschritt ins Konto übernehmen?`,'Wörter übernehmen','Mit leerem Konto starten');},chooseConflict(local,remote){return decision('Welchen Lernstand behalten?','Auf einem anderen Gerät wurde auch gelernt. Gerät: '+local.words.length+' Wörter, '+local.total+' Antworten. Konto: '+remote.words.length+' Wörter, '+remote.total+' Antworten. Wähle den Stand, mit dem du weiterlernen möchtest.','Diesen Gerätestand behalten','Stand aus dem Konto laden');}});
 testSharing=initTestSharing({getDB:()=>db,getStore:()=>store,persist,render,toast,activate(test){if(db.session){toast('Test gespeichert. Deine offene Runde bleibt erhalten.');return;}db.settings.language=test.language;db.settings.target='test';db.settings.testId=test.id;db.settings.focus='all';db.settings.topic='';persist();setScreen('home');render();navigate('learn');}});
-db=store.state;lastUserId=store.user?.id||null;render();navigate(incomingChallengeId?'learn':location.hash.slice(1)||'learn');store.refresh().finally(()=>{if(incomingTestShareId)testSharing.openShared(incomingTestShareId);else if(incomingChallengeId)loadChallenge(incomingChallengeId);else if(reopenShare&&lastRound)$('sharechallenge').click();});
+db=store.state;lastUserId=store.user?.id||null;render();navigate(incomingChallengeId?'learn':location.hash.slice(1)||'learn');store.refresh().finally(()=>{if(incomingTestShareId)testSharing.openShared(incomingTestShareId);else if(incomingChallengeId)loadChallenge(incomingChallengeId);else if(reopenShare&&lastRound)$('sharechallenge').click();else showFirstGuide();});
 if(androidApp){
  show('openappinvite');
  $('openappinvite').onclick=()=>{
