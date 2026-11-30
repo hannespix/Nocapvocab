@@ -191,7 +191,7 @@ $('language').onchange=()=>{
  persist();render();
  menu.close();
  $('headerlanguage').focus();
- if(db.session)toast('Deine offene Runde auf '+languageName(next)+' kannst du fortsetzen.');
+ if(db.session)toast('Deine Runde auf '+languageName(next)+' ist bereit zum Fortsetzen.');
  else if(session)toast('Deine Runde auf '+languageName(previous)+' ist pausiert.');
 };
 $('openjourney').onclick=()=>navigate('journey');
@@ -253,7 +253,7 @@ function renderHome(){renderLanguage();const s=db.settings,active=db.session,mas
   :wordCount?mastery?'Jedes Wort kommt nach der ersten richtigen Antwort kurz wieder.':
     breakdown||'Runde bereit.'
   :scope?.wordIds.length||languageWords().length?'Für diese Auswahl sind gerade keine Wörter fällig.':'Füge zuerst '+languageName(s.language)+'-Vokabeln hinzu.';
- $('start').textContent=active?(finishReady(active)?'Runde abschließen':'Weiterspielen'):mastery?'Test starten':'Heute üben';
+ $('start').textContent=active?(finishReady(active)?'Runde abschließen':'Runde fortsetzen'):mastery?'Test starten':'Heute üben';
  $('start').disabled=!active&&!wordCount;
  show('freshround',!!active);
  show('fulltest',!active&&!!scope?.wordIds.length&&!mastery);
@@ -285,7 +285,7 @@ $('emptyround').onclick=()=>{
 $('practiceall').onclick=()=>{db.settings.focus='all';persist();renderHome();};
 function startRound(ids,mode,full=false){
  if(ids?.length){const first=db.words.find(w=>w.id===ids[0]);if(first)switchLearningLanguage(db,first.language||'en');}
- if(db.session){setScreen('home');navigate('learn');return;}
+ if(db.session){persist();setScreen('home');navigate('learn');return;}
  const settings=db.settings,test=selectedTest(),assessment=test?assessmentProfile(test.profile):null;
  const mastery=!ids&&(full||usesMastery(settings));
  const byId=ids?new Map(db.words.map(word=>[word.id,word])):null;
