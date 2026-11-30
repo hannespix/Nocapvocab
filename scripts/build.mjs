@@ -21,7 +21,7 @@ for(const [url,file,type] of [
 ]){
  assets[url]={body:(await readFile(file)).toString('base64'),type};
 }
-const core=(await readFile('public/learning-core.js','utf8')).replace(/export /g,'');
+const core=(await readFile('public/learning-core.js','utf8')).replace(/^import .*?;$/gm,'').replace(/export /g,'');
 const account=(await readFile('server/account.js','utf8')).replace(/^import .*?;$/gm,'').replace(/export /g,'');
 const challenges=(await readFile('server/challenges.js','utf8')).replace(/^import .*?;$/gm,'').replace(/export /g,'');
 const education=(await readFile('server/enrich.js','utf8')).replace(/^import \{.*\} from '.*';$/gm,'').replace(/export /g,'');
@@ -30,7 +30,9 @@ const sharing=(await readFile('server/test-shares.js','utf8')).replace(/import .
 const importFiles=(await readFile('public/import-files.js','utf8')).replace(/export /g,'');
 const androidSession=(await readFile('server/android-session.js','utf8')).replace(/^export \{.*\};$/gm,'');
 const worker=(await readFile('server/index.js','utf8')).replace(/^import \{.*\} from '.*';$/gm,'');
-const source=[importFiles,sharingCore,sharing,education,challenges,core,account,androidSession,worker].join('\n');
+const storyCore=(await readFile('public/story-core.js','utf8')).replace(/export /g,'');
+const journeyChapters=(await readFile('server/journey-chapters.js','utf8')).replace(/^import .*?;$/gm,'').replace(/export /g,'');
+const source=[storyCore,journeyChapters,importFiles,sharingCore,sharing,education,challenges,core,account,androidSession,worker].join('\n');
 await rm('dist',{recursive:true,force:true});await mkdir('dist/server',{recursive:true});await mkdir('dist/.openai',{recursive:true});
 await writeFile('dist/server/index.js','const ASSETS='+JSON.stringify(assets)+';\n'+source);
 await cp('.openai/hosting.json','dist/.openai/hosting.json');

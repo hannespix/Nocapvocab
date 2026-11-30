@@ -1,3 +1,5 @@
+import {captureJourneyChapters,chaptersFor,storyForUnlock,mergeStoryBook} from './story-core.js';
+import {initJourneyReader} from './journey-reader.js';
 import {renderDeviceOptions} from './device-account.js';
 import {androidApp, apiFetch, publicOrigin, androidOpenLink, shareAvailable, shareLink, copyText, AndroidRecognition} from './platform.js';
 import {initMenu, uiIcon} from './navigation.js';
@@ -54,6 +56,8 @@ const wordCollection = initWordCollection({
  persist, render, navigate, toast, decision, editWord, openWordInfo, importCardProgress, prepareImportCards
 });
 const aiEnabled=()=>store?.user?.ai!==false;
+const journeyReader=initJourneyReader({getDB:()=>db,getUser:()=>store?.user,persist,speak});
+
 const wordImport = initImport({getDB:()=>db, hasSession:()=>!!db?.session, aiEnabled});
 
 function toast(text,undo){$('toasttext').textContent=text;undoAction=undo;show('undo',!!undo);show('toast');}
@@ -122,7 +126,15 @@ function applyAssessmentDefaults(state){
  return state;
 }
 
-function showJourney(from=null){renderJourney(db,id=>{db.journey.avatar=id;persist();showJourney();},{from});}
+function showJourney(from=null){
+ const lang=db.session?.language||db.settings.language,journey=journeyStatus(db,lang);
+ if(journey.stations>0&&!chaptersFor(db.storyBook,lang,journey.testId||'').length){
+  const entry=storyForUnlock(db,lang,{testId:journey.testId,step:journey.stations});
+  if(entry){db.storyBook=mergeStoryBook(db.storyBook,[entry]);persist();}
+ }
+ renderJourney(db,id=>{db.journey.avatar=id;persist();showJourney();},{from});
+ journeyReader.showJourney(lang,journey);
+}
 function renderLanguage(){const lang=db.settings.language,name=languageName(lang);$('language').value=lang;$('headerlanguage').textContent=lang.toUpperCase();$('headerlanguage').setAttribute('aria-label','Lernsprache: '+name);$('menulanguagehint').textContent=db.session?'Beende die offene Runde, um die Sprache zu wechseln.':wordImport?.isBusy?.()?'Bitte warte, bis die Analyse abgeschlossen ist.':'Deine Wörter bleiben nach Sprache getrennt.';$('language').disabled=!!db.session||!!wordImport?.isBusy?.();$('editforeignlabel').textContent=name;$('aliasforeignlabel').textContent=name+' – weitere richtige Antworten';$('pairlabel').textContent=name+' und Deutsch · ein Paar pro Zeile';$('pairs').placeholder=lang==='fr'?'Französisches Wort ; deutsche Übersetzung':'Englisches Wort ; deutsche Übersetzung';$('direction').options[1].textContent=name+' → Deutsch';$('direction').options[2].textContent='Deutsch → '+name;}
 $('language').onchange=()=>{if(db.session){$('language').value=db.settings.language;return;}if(wordImport.hasDraft()){$('language').value=db.settings.language;menu.close();toast('Bitte zuerst deine noch nicht gespeicherten Wörter übernehmen.');return;}db.settings.language=$('language').value;setScreen('home');db.settings.target='everyday';db.settings.focus='due';db.settings.lesson='';db.settings.topic='';db.settings.testId=languageTests()[0]?.id||'';$('wordsearch').value='';wordCollection.reset();wordImport.reset();lastLesson='';lastImportTestId='';show('learnimported',false);$('saved').textContent='';persist();render();if(page==='journey')showJourney();};
 $('openjourney').onclick=()=>navigate('journey');
@@ -140,6 +152,15 @@ $('journeylearn').onclick=()=>{
  else{setScreen('home');navigate('learn');}
 };
 $('summaryjourney').onclick=()=>{selectSummaryScope();persist();navigate('journey');showJourney(summaryRound?.journeyStart??null);};
+$('summarychapter').onclick=()=>{
+ const book=db.storyBook,entry=book.find(chapter=>chapter.id===summaryRound?.storyIds?.[0]);
+ if(!entry)return;
+ const test=db.tests.find(row=>row.id===entry.testId);
+ if(test)selectTest(test);
+ else Object.assign(db.settings,{target:'everyday',language:entry.language,topic:'',lesson:'',focus:'due'});
+ persist();navigate('journey');journeyReader.open(entry.id);
+};
+
 $('summaryrecall').onclick=()=>{selectSummaryScope();startTyping();};
 function lessons(){return [...new Set(languageWords().map(w=>w.lesson))].sort((a,b)=>a.localeCompare(b,'de'));}
 function topics(){return [...new Set(languageWords().map(w=>w.topic).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de'));}
@@ -307,14 +328,18 @@ function check(answer){
  const verdict=judgeAnswer(answer,c.expected,c.answerLang,c.aliases,c.assessment);
  const word=db.words.find(w=>w.id===c.w.id)||c.w;
  const previousLevel=Math.floor(db.stars/100),previousJourney=journeyStatus(db),recalled=word.recalled;
+ const beforeGeneral=previousJourney.testId?journeyStatus(db,word.language,''):null;
  const earned=recordAnswer(db,word,verdict.correct,Date.now(),c.s.mode,c.s.testId,{from:c.item.from,profile:c.s.assessment||{},scoped:!!c.s.assessment});
  const nextJourney=journeyStatus(db);
+ const unlocked=verdict.correct?captureJourneyChapters(db,word.language,previousJourney,nextJourney,word.id):[];
+ if(verdict.correct&&beforeGeneral)unlocked.push(...captureJourneyChapters(db,word.language,beforeGeneral,journeyStatus(db,word.language,''),word.id));
+ if(unlocked.length)c.s.storyIds=[...new Set([...(c.s.storyIds||[]),...unlocked])];
  c.s.stars+=earned;
  const rewardOptions={streak:db.streak,comeback:c.s.results.at(-1)?.correct===false,
   rankUp:nextJourney.rank!==previousJourney.rank?nextJourney.rank:'',levelUp:Math.floor(db.stars/100)>previousLevel};
  const moment=verdict.correct?rewardMoment(rewardOptions):null;
  const learned=verdict.correct&&isRecallMode(c.s.mode)&&(nextJourney.testId?nextJourney.distance>previousJourney.distance:!recalled&&!!word.recalled);
- c.s.results.push({cheer:moment?.headline||mistakeMoment(),id:c.w.id,from:c.item.from,answer,expected:c.expected,...verdict,learned});
+ c.s.results.push({cheer:moment?.headline||mistakeMoment(),id:c.w.id,from:c.item.from,answer,expected:c.expected,...verdict,learned,chapter:unlocked.length>0});
  if(c.s.mastery)c.s.mastery.attempts++;
  persist();renderQuestion();$('feedback').focus({preventScroll:true});$('feedback').scrollIntoView({block:'nearest'});
  if(moment&&(!db.preferences.quiet||rewardOptions.rankUp||rewardOptions.levelUp))celebrate(earned,db.preferences,{...rewardOptions,moment});
@@ -334,6 +359,7 @@ function renderFeedback(result,c){
  }
  if(result.variant)message+=' Schreibweise auf deiner Karte: '+c.expected+'.';
  box.append(el('p',message));
+ if(result.chapter)box.append(el('p','Neues Kapitel im Reisebuch.','chapter-unlock'));
  if(!result.correct){
   const issue=answerIssue(result.answer,c.expected,c.answerLang,c.aliases,c.assessment);
   if(issue)box.append(el('p',issue));
@@ -368,6 +394,8 @@ $('next').onclick=()=>{
  summaryRound=s;
  if(!s.mastery){lastRound=structuredClone(s);db.recentRound=lastRound;show('sharelast');}
  db.session=null;persist();setScreen('summary');renderLanguage();
+ show('summarychapter',!!s.storyIds?.length);
+ if(s.storyIds?.length)journeyReader.queue(s.storyIds);
  const journey=journeyStatus(db,s.language||'en',s.testId||'');
  const gained=isRecallMode(s.mode)?journey.distance-(s.journeyStart||0):0;
  const quiz=!isRecallMode(s.mode);
@@ -803,7 +831,7 @@ $('sendchallenge').onclick=async()=>{if(shareAvailable()){try{await shareLink({t
 async function loadChallenge(id){show('challengebanner');$('challengebannertext').textContent='Challenge wird geladen …';$('openchallenge').disabled=true;try{const response=await apiFetch('/api/challenges/'+id,{cache:'no-store',signal:AbortSignal.timeout(10000)});const data=await response.json();if(!response.ok)throw Error(data.message||'Challenge nicht verfügbar.');incomingChallenge={id,...data.challenge};$('challengetitle').textContent=incomingChallenge.title;$('challengedescription').textContent=`${incomingChallenge.nickname} hat ${incomingChallenge.correct} von ${incomingChallenge.total} Wörtern geschafft. Deine Lernart: ${modes[incomingChallenge.mode]}.`;$('challengebannertext').textContent='Challenge von '+incomingChallenge.nickname;$('openchallenge').disabled=false;const link=androidOpenLink('challenge',id);if(link) $('openchallengeapp').href=link;show('openchallengeapp',!!link);if(!$('challengedialog').open)$('challengedialog').showModal();}catch(error){$('challengebannertext').textContent=error.message||'Challenge konnte nicht geladen werden.';}}
 $('openchallenge').onclick=()=>{if(incomingChallenge)$('challengedialog').showModal();};
 $('startchallenge').onclick=async()=>{if(!incomingChallenge)return;const incoming=incomingChallenge;if(db.session){$('challengeerror').textContent='Du hast eine offene Runde. Beende sie oder wähle dort „Andere Runde vorbereiten“. Die Challenge bleibt hier für dich bereit.';return;}db.settings.language=incoming.language||'en';renderLanguage();const items=incoming.items.map(item=>{let w=db.words.find(w=>(w.language||'en')===(item.language||'en')&&normalize(w.en)===normalize(item.en)&&normalize(w.de)===normalize(item.de));if(!w){w=newWord(item.en,item.de,'Challenge: '+incoming.title,item.language||'en');w.aliases=item.aliases;db.words.push(w);}return {id:w.id,from:item.from,choices:item.choices?.length?item.choices:undefined,challengeWord:{language:item.language||'en',en:item.en,de:item.de,aliases:item.aliases}};});db.settings.mode=incoming.mode;db.settings.target='everyday';db.settings.lesson='';db.settings.direction=incoming.items.every(item=>item.from===incoming.items[0].from)?incoming.items[0].from:'random';db.session={language:db.settings.language,journeyStart:journeyStatus(db).distance,items,results:[],index:0,mode:incoming.mode,assessment:incoming.assessment,lesson:'Challenge: '+incoming.title,testId:'',testName:incoming.title,stars:0,challenge:{id:incoming.id,nickname:incoming.nickname,correct:incoming.correct,title:incoming.title}};persist();$('challengedialog').close();show('challengebanner',false);setScreen('session');navigate('learn');renderQuestion();};
-store=new AccountStore({onStatus(kind,message){syncMessage=message;$('syncstatus').textContent=message;$('syncnotice').textContent=['offline','error','conflict'].includes(kind)?message:'';show('syncnotice',['offline','error','conflict'].includes(kind));},onChange(state,user){if(lastUserId!==(user?.id||null)){testSharing?.close();document.querySelector('.word-info-dialog')?.close();editorGeneration++;resetEducation();stopSpeech();lastRound=null;summaryRound=null;editing=null;lastLesson='';lastImportTestId='';$('importtestname').value='';$('importtestdate').value='';$('importtest').value='';$('importtopic').value='';$('lesson').value='Meine Vokabeln';$('saved').textContent='';show('importnewtest',false);for(const id of ['worddialog','accountdialog','testdialog'])$(id).close();$('pairs').value='';$('wordsearch').value='';show('learnimported',false);wordCollection.reset();wordImport.reset();setScreen('home');}lastUserId=user?.id||null;db=applyAssessmentDefaults(state);lastRound=db.recentRound||null;undoAction=null;show('toast',false);if(screen==='session'&&!db.session)setScreen('home');render();},chooseInitial(guest){return decision('Dein Lernkonto einrichten',`${guest.words.length} Wörter sind auf diesem Gerät vorhanden. Möchtest du diese und deinen Lernfortschritt ins Konto übernehmen?`,'Wörter übernehmen','Mit leerem Konto starten');},chooseEntry({label,field,device,account}){
+store=new AccountStore({onStatus(kind,message){syncMessage=message;$('syncstatus').textContent=message;$('syncnotice').textContent=['offline','error','conflict'].includes(kind)?message:'';show('syncnotice',['offline','error','conflict'].includes(kind));},onChange(state,user){if(lastUserId!==(user?.id||null)){testSharing?.close();journeyReader.reset();document.querySelector('.word-info-dialog')?.close();editorGeneration++;resetEducation();stopSpeech();lastRound=null;summaryRound=null;editing=null;lastLesson='';lastImportTestId='';$('importtestname').value='';$('importtestdate').value='';$('importtest').value='';$('importtopic').value='';$('lesson').value='Meine Vokabeln';$('saved').textContent='';show('importnewtest',false);for(const id of ['worddialog','accountdialog','testdialog'])$(id).close();$('pairs').value='';$('wordsearch').value='';show('learnimported',false);wordCollection.reset();wordImport.reset();setScreen('home');}lastUserId=user?.id||null;db=applyAssessmentDefaults(state);lastRound=db.recentRound||null;undoAction=null;show('toast',false);if(screen==='session'&&!db.session)setScreen('home');render();},chooseInitial(guest){return decision('Dein Lernkonto einrichten',`${guest.words.length} Wörter sind auf diesem Gerät vorhanden. Möchtest du diese und deinen Lernfortschritt ins Konto übernehmen?`,'Wörter übernehmen','Mit leerem Konto starten');},chooseEntry({label,field,device,account}){
  return showSyncConflict(label,field,device,account);
 }});
 testSharing=initTestSharing({getDB:()=>db,getStore:()=>store,persist,render,toast,activate(test){if(db.session){toast('Test gespeichert. Deine offene Runde bleibt erhalten.');return;}selectTest(test);persist();setScreen('home');render();navigate('learn');}});
@@ -837,5 +865,7 @@ if(androidApp){
  });
 }
 if(androidApp)window.addEventListener('nocapvocab-resume',()=>store.refresh().then(resumeImportCards));
-window.addEventListener('online',()=>store.refresh().then(resumeImportCards));window.addEventListener('focus',()=>{if(!document.querySelector('dialog[open]')&&!recognition)store.refresh().then(resumeImportCards);});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopSpeech();store.flush();}else if(!recognition){resumeImportCards();}});
+window.addEventListener('online',()=>store.refresh().then(()=>{
+ resumeImportCards();if(page==='journey')showJourney();
+}));window.addEventListener('focus',()=>{if(!document.querySelector('dialog[open]')&&!recognition)store.refresh().then(resumeImportCards);});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopSpeech();store.flush();}else if(!recognition){resumeImportCards();}});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});

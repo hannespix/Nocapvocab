@@ -1,10 +1,10 @@
+import {JOURNEY_ROUTES} from './story-core.js';
 import {journeyStatus,isRecallMode} from './learning-core.js';
 const NS='http://www.w3.org/2000/svg';
-const routes={en:{title:'British Adventure',stops:['London · Big Ben','Bath · Römische Bäder','Stonehenge','Liverpool · Royal Albert Dock','Edinburgh Castle']},fr:{title:'Bonjour, aventure!',stops:['Paris · Eiffelturm','Mont-Saint-Michel','Bordeaux · Place de la Bourse','Lyon · Fourvière','Nice · Promenade']}};
 const characters=[['capybara','Lumi','Capybara'],['owl','Echo','Eule',0],['fox','Flux','Fuchs',1],['bot','Byte','Bot',2]];
 let frame;
 export function renderJourney(db,onAvatar,{from=null}={}){
- cancelAnimationFrame(frame);const language=db.session?.language||db.settings.language,route=routes[language],state=journeyStatus(db,language),svg=document.getElementById('travelmap'),scene=document.getElementById('journeyscene');
+ cancelAnimationFrame(frame);const language=db.session?.language||db.settings.language,route=JOURNEY_ROUTES[language],state=journeyStatus(db,language),svg=document.getElementById('travelmap'),scene=document.getElementById('journeyscene');
  const test=!!state.testId,complete=test&&state.goal>0&&state.distance===state.goal,empty=test&&!state.goal;
  const activeIndex=complete?4:Math.min(4,test?state.stations:Math.floor(state.position/20));
  const wordsUntilNext=test?state.nextRemaining:20-state.position%20;

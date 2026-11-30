@@ -338,3 +338,26 @@ main{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
 #reviewsourceimage{display:block;max-width:100%;max-height:70vh;object-fit:contain;margin-block:.5rem}
 #syncconflictdialog dd{margin:0 0 .8rem;overflow-wrap:anywhere}
 #syncconflictdialog dt{font-weight:700}
+
+.journey-chapters{margin:0 0 1rem;padding:.8rem 1rem;border-radius:1rem;border:1px solid #5bf5ff38;background:linear-gradient(112deg,#123444b8,#252041c9 67%);min-width:0}
+.chapter-pill{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.8rem}
+.chapter-pill h2{margin:0;font-size:1.13rem;letter-spacing:-.025em}
+.chapter-pill p{margin:.18rem 0 0;line-height:1.35;overflow-wrap:anywhere}
+.chapter-pill .chapter-icon{width:1.55rem;height:1.55rem;color:#66e9fb}
+.chapter-pill button,.chapter-history button,.chapter-words button{min-height:44px}
+.chapter-history{display:grid;justify-items:start;padding-top:.35rem}
+.chapter-history button{text-align:left}
+#chapterhistory{margin-top:.55rem;color:#c4bde9}
+.chapter-reader{width:min(100% - 24px,560px);max-height:calc(100dvh - 32px);padding:clamp(1.05rem,4vw,1.8rem);border:1px solid #5bf5ff6b;background:radial-gradient(ellipse at top right,#213d51 0,transparent 47%),#17152c}
+.chapter-reader-top{display:flex;gap:.75rem;justify-content:space-between;align-items:center}
+.chapter-place{color:#73efff;font-size:.9rem;font-weight:700}
+.chapter-reader h2{font-size:clamp(1.65rem,6vw,2.35rem);line-height:1.1;overflow-wrap:anywhere;margin:.55rem 0 1.15rem}
+#chapterbody p,#chapterend p{font-size:1.02rem;line-height:1.63;margin:.5rem 0 .8rem;overflow-wrap:anywhere}
+#chapterend>p:first-child{border-inline-start:2px solid #a879ff;padding:.5rem .8rem;background:#100e23a6;border-radius:.15rem .5rem .5rem .15rem}
+.chapter-reader mark{background:#62eaff18;color:#85f1ff;font-weight:700;padding:0 .13em;border-radius:.18em}
+.chapter-words ul{list-style:none;padding:0}
+.chapter-words li{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+.chapter-words li button{margin-inline-start:auto}
+.chapter-unlock{color:#83f3ff;font-weight:700}
+@media(max-width:440px){.chapter-pill{grid-template-columns:auto minmax(0,1fr)}.chapter-pill button{grid-column:2;justify-self:start}.chapter-reader-top{align-items:flex-start}}
+.journey-chapters [hidden]{display:none}

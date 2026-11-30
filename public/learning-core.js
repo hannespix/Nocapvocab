@@ -1,3 +1,4 @@
+import {mergeStoryBook} from './story-core.js';
 // Known orthographic equivalents, never general character replacement.
 // References: Cambridge English Grammar Today, Spelling; Oxford University, Word usage and spelling.
 const groups=[
@@ -207,7 +208,7 @@ const SAMPLE=[['apple','Apfel'],['beautiful','schön'],['to discover','entdecken
 const uid=()=>crypto.randomUUID();
 const usableId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(value)&&value!=='__proto__'&&value!=='constructor'&&value!=='prototype';
 export function newWord(en,de,lesson='Meine Vokabeln',language='en'){return {id:uid(),language:language==='fr'?'fr':'en',travelDay:'',en:en.trim(),de:de.trim(),lesson:lesson.trim()||'Meine Vokabeln',topic:'',level:0,due:0,seen:0,mistakes:0,lastWrong:false,aliases:{en:[],de:[]}};}
-export function newDatabase(){return {recallVersion:1,assessmentVersion:1,words:SAMPLE.map(([en,de])=>newWord(en,de,'Starter')),stars:0,streak:0,total:0,correct:0,history:{},imports:[],journey:{avatar:'capybara',distance:{en:0,fr:0}},tests:[],preferences:{motion:true,haptics:true,sound:false,quiet:false},settings:{language:'en',target:'everyday',testId:'',testPractice:'mastery',topic:'',lesson:'',focus:'due',size:10,mode:'choice',direction:'de'},session:null};}
+export function newDatabase(){return {recallVersion:1,assessmentVersion:1,storyVersion:1,storyBook:[],words:SAMPLE.map(([en,de])=>newWord(en,de,'Starter')),stars:0,streak:0,total:0,correct:0,history:{},imports:[],journey:{avatar:'capybara',distance:{en:0,fr:0}},tests:[],preferences:{motion:true,haptics:true,sound:false,quiet:false},settings:{language:'en',target:'everyday',testId:'',testPractice:'mastery',topic:'',lesson:'',focus:'due',size:10,mode:'choice',direction:'de'},session:null};}
 const count=(v,max=1e9)=>Number.isFinite(v)&&v>=0?Math.min(max,Math.floor(v)):0;
 function cleanSessionChallenge(c){if(!c||typeof c.id!=='string'||!Number.isInteger(c.correct)||c.correct<0||c.correct>20)return null;return {id:c.id.slice(0,32),nickname:typeof c.nickname==='string'?c.nickname.slice(0,40):'Lernbuddy',correct:c.correct,title:typeof c.title==='string'?c.title.slice(0,100):'Challenge'};}
 export function migrateDatabase(input){
@@ -255,12 +256,12 @@ export function migrateDatabase(input){
     answered-(items.length-pending.length+results.length);
    mastery={pending,reviews:due,attempts:answered,mistakes};
   }else if(results.length>items.length||!results.every((r,i)=>r?.id===items[i].id&&typeof r.correct==='boolean'))return null;
-  return {...(s.assessment?{assessment:assessmentProfile(s.assessment)}:{}),language:s.language==='fr'?'fr':(words.find(w=>w.id===items[0].id)?.language||'en'),journeyStart:count(s.journeyStart),challenge:cleanSessionChallenge(s.challenge),testId:typeof s.testId==='string'?s.testId:'',testName:typeof s.testName==='string'?s.testName.slice(0,100):'',items,results,index,lesson:typeof s.lesson==='string'?s.lesson:'',mode:['choice','type','speak'].includes(s.mode)?s.mode:'choice',stars:count(s.stars),...(mastery?{mastery}:{})};
+  return {...(Array.isArray(s.storyIds)?{storyIds:s.storyIds.filter(id=>typeof id==='string'&&id.length<=135).slice(-15)}:{}),...(s.assessment?{assessment:assessmentProfile(s.assessment)}:{}),language:s.language==='fr'?'fr':(words.find(w=>w.id===items[0].id)?.language||'en'),journeyStart:count(s.journeyStart),challenge:cleanSessionChallenge(s.challenge),testId:typeof s.testId==='string'?s.testId:'',testName:typeof s.testName==='string'?s.testName.slice(0,100):'',items,results,index,lesson:typeof s.lesson==='string'?s.lesson:'',mode:['choice','type','speak'].includes(s.mode)?s.mode:'choice',stars:count(s.stars),...(mastery?{mastery}:{})};
  };
  const session=readSession(input.session),recent=readSession(input.recentRound);
  const recentRound=recent&&!recent.mastery&&recent.results.length===recent.items.length?recent:null;
  if(session)settings.language=session.language;
- return {...base,words,journey:{avatar:['owl','fox','bot'].includes(input.journey?.avatar)?input.journey.avatar:base.journey.avatar,distance:{en:count(input.journey?.distance?.en),fr:count(input.journey?.distance?.fr)}},stars:count(input.stars),streak:count(input.streak),total:count(input.total),correct:Math.min(count(input.correct),count(input.total)),history,tests,imports,recentRound,preferences:{motion:input.preferences?.motion!==false,haptics:input.preferences?.haptics!==false,sound:input.preferences?.sound===true,quiet:input.preferences?.quiet===true},settings,session};
+ return {...base,words,storyBook:mergeStoryBook(input.storyBook),journey:{avatar:['owl','fox','bot'].includes(input.journey?.avatar)?input.journey.avatar:base.journey.avatar,distance:{en:count(input.journey?.distance?.en),fr:count(input.journey?.distance?.fr)}},stars:count(input.stars),streak:count(input.streak),total:count(input.total),correct:Math.min(count(input.correct),count(input.total)),history,tests,imports,recentRound,preferences:{motion:input.preferences?.motion!==false,haptics:input.preferences?.haptics!==false,sound:input.preferences?.sound===true,quiet:input.preferences?.quiet===true},settings,session};
 }
 export function recordAnswer(db,word,correct,now=Date.now(),mode=db.session?.mode||db.settings.mode,testId=db.session?.testId??'',attempt=null){
  db.total++;let stars=0;

@@ -1,3 +1,4 @@
+import {mergeStoryBook} from './story-core.js';
 import {assessmentKey,migrateDatabase} from './learning-core.js';
 
 export const sameState=(left,right)=>JSON.stringify(left)===JSON.stringify(right);
@@ -103,7 +104,7 @@ export async function mergeAccountState(base,local,remote,choose=async()=>false)
  ));
  return migrateDatabase({
   ...remote,...counters(base,local,remote,['total','correct','stars']),streak:local.streak,
-  words,tests,imports,history,settings:fields(base?.settings,local.settings,remote.settings),
+  words,tests,imports,history,storyBook:mergeStoryBook(remote.storyBook,local.storyBook),settings:fields(base?.settings,local.settings,remote.settings),
   preferences:fields(base?.preferences,local.preferences,remote.preferences),
   session:await pick(base?.session,local.session,remote.session,'Offene Runde','Stand'),
   recentRound:base&&sameState(local.recentRound,base.recentRound)?remote.recentRound:local.recentRound??remote.recentRound,

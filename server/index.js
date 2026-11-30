@@ -1,3 +1,4 @@
+import {handleJourneyChapter} from './journey-chapters.js';
 import {DOCUMENT_TYPES, DOCUMENT_PAIRS_PER_SECTION, FILE_SIZE_LIMIT} from '../public/import-files.js';
 import {handleTestShares} from './test-shares.js';
 import {handleEducation} from './enrich.js';
@@ -117,11 +118,12 @@ export async function scan(request,env,ctx){
  }catch(e){return fail(e.name==='TimeoutError'?'recognition_timeout':'recognition_failed',e.name==='TimeoutError'?'Die Erkennung hat zu lange gedauert. Bitte einen kleineren Abschnitt verwenden.':'Die KI-Antwort konnte nicht sicher gelesen werden. Bitte eine besser lesbare Vorlage verwenden.',502);}
 }
 function handleApi(request,env,ctx,url,allowAI=true){
- if(!allowAI&&['/api/scan','/api/education'].includes(url.pathname)){
+ if(!allowAI&&['/api/scan','/api/education','/api/journey-chapter'].includes(url.pathname)){
   return json({code:'device_without_ai',message:'Auf diesem Gerät kannst du gespeicherte Lernkarten lernen.'},403);
  }
  if(url.pathname==='/api/test-shares'||url.pathname.startsWith('/api/test-shares/'))return handleTestShares(request,env);
  if(url.pathname==='/api/challenges'||url.pathname.startsWith('/api/challenges/'))return handleChallenge(request,env,ctx);
+ if(url.pathname==='/api/journey-chapter')return handleJourneyChapter(request,env,ctx,takeQuota);
  if(url.pathname==='/api/education')return handleEducation(request,env,ctx);
  if(url.pathname==='/api/account')return handleAccount(request,env,allowAI);
  if(url.pathname==='/api/scan')return scan(request,env,ctx);
