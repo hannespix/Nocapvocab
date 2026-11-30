@@ -5,7 +5,7 @@ import {openWordActions, uiIcon} from './navigation.js';
 
 const WORDS_PER_PAGE = 100;
 
-export function initWordCollection({getDB, getWords, getTests, persist, render, navigate, toast, decision, editWord, openWordInfo, importCardProgress, prepareImportCards, speak}) {
+export function initWordCollection({getDB, getWords, getTests, persist, render, navigate, toast, decision, editWord, openWordInfo, importCardProgress, prepareImportCards, speak, printWords}) {
   const $ = id => document.getElementById(id);
   const show = (id, visible) => $(id).classList.toggle('hidden', !visible);
   const element = (tag, value, className) => {
@@ -61,6 +61,8 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
     $('wordselectedcount').textContent = count(selected.size) + ' ausgewählt' +
       (selected.size > visibleSelected ? ' · ' + (selected.size - visibleSelected) + ' außerhalb des Filters' : '');
     $('applywordbatch').disabled = !selected.size;
+    $('wordbatchprint').disabled = !selected.size;
+    $('wordprint').disabled = !words.length && !selected.size;
     $('selectvisiblewords').disabled = !words.length;
     $('selectvisiblewords').querySelector('span').textContent = words.length && visibleSelected === words.length ? 'Im Filter abwählen' : 'Alle im Filter';
   }
@@ -266,6 +268,16 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
   $('wordsearch').oninput = filterWords;
   $('importhistory').onclick = openHistory;
   $('importhistoryfromadd').onclick = openHistory;
+  function openPrint(){
+    if(selected.size){
+      printWords(getWords().filter(word => selected.has(word.id)), 'Ausgewählte Vokabeln');
+      return;
+    }
+    const test = getTests().find(row => row.id === $('wordtest').value);
+    const title = [test?.name, $('filter').value, $('wordtopic').value].filter(Boolean).join(' · ');
+    printWords(visibleWords(), title || 'Mein Wortschatz');
+  }
+  $('wordprint').onclick = $('wordbatchprint').onclick = openPrint;
   $('applywordbatch').onclick = () => {
     $('wordbatchsummary').textContent = count(selected.size) + ' ausgewählt.';
     $('wordbatchaction').value = $('wordduplicates').checked ? 'merge' : $('wordtest').value ? 'removetest' : 'topic';

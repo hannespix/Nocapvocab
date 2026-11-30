@@ -148,6 +148,29 @@ main{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
 }
 .word-batch-bar strong {flex:1 1 100%;font-size:.9375rem}
 .word-batch-bar .text-button,.word-batch-bar .secondary {min-height:44px}
+.print-dialog {width:min(calc(100% - 24px),480px)}
+.print-dialog form,.print-dialog .print-source {display:grid;gap:10px}
+.print-dialog .print-source {gap:3px;margin:0}
+.print-dialog .print-source strong {overflow-wrap:anywhere}
+.print-dialog #printstatus:empty {display:none}
+.print-dialog .print-options {display:grid;gap:4px;margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:12px}
+.print-dialog .print-options label {display:flex;align-items:center;gap:10px;min-height:42px}
+.print-dialog .print-options input {width:20px;height:20px;flex:none;accent-color:var(--cyan)}
+.print-dialog #printcardoptions p {margin:8px 0 0}
+.app-menu .method-picker {grid-template-columns:repeat(2,minmax(0,1fr))}
+.flashcard-exercise > :is(#ask,#question,#questioncontext,#listen) {display:none}
+.flash-card {display:grid;gap:14px;padding:clamp(16px,4vw,28px);min-height:245px;border:1px solid var(--line);
+  border-radius:20px;background:linear-gradient(150deg,#241a3d,#171a32);box-shadow:0 5px 0 #0d0c1b}
+.flash-card.flipped {border-color:#569194;background:linear-gradient(150deg,#172a3a,#1b2037);
+  animation:flash-card-turn .24s ease-out}
+.flash-card-side {margin:0;color:var(--cyan);font-size:.875rem;font-weight:700}
+.flash-card h1 {margin:0;overflow-wrap:anywhere;font-size:clamp(1.8rem,6vw,3rem)}
+.flash-card-audio {justify-self:start}
+.flash-card-actions {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;align-items:end}
+.flash-card-actions:empty {display:none}
+.flash-card-actions .large {min-width:0;padding-inline:8px}
+.effects-off .flash-card.flipped {animation:none}
+@keyframes flash-card-turn {from {transform:perspective(650px) rotateY(-18deg);opacity:.65} to {transform:none;opacity:1}}
 #wordlist.selecting .word-row {
   grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 110px 44px;
 }

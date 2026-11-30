@@ -7,5 +7,7 @@
     <string name="learner_permissions_unavailable">Öffne NoCapVocab Lernen unter Apps in den Android-Einstellungen.</string>
     <string name="learner_backup_saved">Deine Sicherung wurde gespeichert.</string>
     <string name="learner_backup_failed">Die Sicherung konnte nicht gespeichert werden.</string>
+    <string name="learner_pdf_saved">Die PDF wurde gespeichert.</string>
+    <string name="learner_pdf_failed">Die PDF konnte nicht gespeichert werden.</string>
     <string name="learner_voice_settings_unavailable">Öffne in den Android-Einstellungen die Text-in-Sprache-Ausgabe, um Stimmen zu installieren.</string>
 </resources>

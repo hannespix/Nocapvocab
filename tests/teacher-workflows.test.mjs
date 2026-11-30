@@ -43,6 +43,36 @@ test('strict spelling honours case, articles, French accents and explicit UK/US 
  assert.equal(judgeAnswer('go, went, gone','go – went – gone','en',[],forms).correct,true);
 });
 
+test('strict dictation accepts recognition casing and terminal punctuation while enforcing the words',()=>{
+ const dictated={strict:true,spoken:true},typed={strict:true};
+ assert.deepEqual(judgeAnswer('Tour Eiffel.','tour Eiffel','fr',[],dictated),{correct:true,variant:true});
+ assert.equal(judgeAnswer('Tour Eiffel','tour Eiffel','fr',[],typed).correct,false);
+ assert.equal(judgeAnswer('LE COLLÈGE !','le collège','fr',[],dictated).correct,true);
+ assert.equal(judgeAnswer('Tour Eifell','tour Eiffel','fr',[],dictated).correct,false);
+ assert.equal(judgeAnswer('Ecole.','École','fr',[],dictated).correct,false);
+ assert.match(answerIssue('Ecole.','École','fr',[],dictated),/Akzente/);
+ assert.equal(judgeAnswer('Tour Eiffel','la tour Eiffel','fr',[],dictated).correct,false);
+ assert.equal(judgeAnswer('L’École.','école','fr',["l'école"],dictated).correct,true);
+ assert.equal(judgeAnswer('!','tour Eiffel','fr',[],dictated).correct,false);
+});
+
+test('flashcard self-assessment survives a reload without marking a test word as recalled',()=>{
+ const db=newDatabase(),word=db.words[0];
+ const test=createTest([word]);
+ db.tests=[test];
+ db.settings.mode='cards';
+ db.session={mode:'cards',testId:test.id,language:'en',index:0,items:[{id:word.id,from:'de'}],results:[]};
+ answer(db,word,'cards');
+ db.session.results.push({id:word.id,correct:true,expected:word.en});
+ const reloaded=migrateDatabase(db);
+ assert.equal(reloaded.settings.mode,'cards');
+ assert.equal(reloaded.session.mode,'cards');
+ assert.equal(reloaded.session.results[0].correct,true);
+ assert.equal(reloaded.words[0].recalled,undefined);
+ assert.equal(reloaded.tests[0].proof[word.id].stage,0);
+ assert.equal(journeyStatus(reloaded,'en',test.id).distance,0);
+});
+
 test('same-day repeats cannot unlock a longer gap; an error makes a previously recalled word due',()=>{
  const db=newDatabase(),word=db.words[0];
  db.tests=[createTest([word])];

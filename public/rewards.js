@@ -19,12 +19,15 @@ function burst(tier){
 function playSound(big){try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;audioContext||=new Audio();audioContext.resume().catch(()=>{});const now=audioContext.currentTime,notes=big?[523,659,784,1047]:[659,880,1047];notes.forEach((frequency,i)=>{const oscillator=audioContext.createOscillator(),gain=audioContext.createGain();oscillator.type='triangle';oscillator.frequency.value=frequency;gain.gain.setValueAtTime(0,now+i*.075);gain.gain.linearRampToValueAtTime(.055,now+i*.075+.012);gain.gain.exponentialRampToValueAtTime(.001,now+i*.075+.21);oscillator.connect(gain);gain.connect(audioContext.destination);oscillator.start(now+i*.075);oscillator.stop(now+i*.075+.25);});}catch{}}
 export function celebrate(points,preferences,options={}){
  const {complete=false,levelUp=false,rankUp='',preview=false,demo=false}=options,big=complete||levelUp||!!rankUp||demo;
- const moment=options.moment||rewardMoment(options),box=document.getElementById('reward'),dialog=document.getElementById('rewarddialog');
- document.getElementById('rewardtext').textContent=preview?'Sound aktiviert':moment.headline;
- document.getElementById('rewardkicker').textContent=preview?'SOUND-CHECK':moment.kicker;
- document.getElementById('rewarddetail').textContent=preview?'':moment.detail;
- document.getElementById('rewardpoints').textContent=preview||demo?'':complete?points+' XP in dieser Runde':'+'+points+' XP';
- box.className='reward hype-reward tier-'+moment.tier;void box.offsetWidth;box.classList.add('pop');if(!dialog.open)dialog.showModal();document.getElementById('rewardcontinue').focus({preventScroll:true});
+ const moment=options.moment||rewardMoment(options);
+ if(preferences.rewardSayings||preview){
+  const box=document.getElementById('reward'),dialog=document.getElementById('rewarddialog');
+  document.getElementById('rewardtext').textContent=preview?'Sound aktiviert':moment.headline;
+  document.getElementById('rewardkicker').textContent=preview?'':moment.kicker;
+  document.getElementById('rewarddetail').textContent=preview?'':moment.detail;
+  document.getElementById('rewardpoints').textContent=preview||demo?'':complete?points+' XP in dieser Runde':'+'+points+' XP';
+  box.className='reward hype-reward tier-'+moment.tier;void box.offsetWidth;box.classList.add('pop');if(!dialog.open)dialog.showModal();document.getElementById('rewardcontinue').focus({preventScroll:true});
+ }
  if(preferences.haptics)rewardHaptic(big);
  if(preferences.sound)playSound(big);if(preview||!preferences.motion||reduced())return;
  const flash=document.getElementById('hitflash');flash.className='hit-flash tier-'+moment.tier;void flash.offsetWidth;flash.classList.add('hit');burst(moment.tier);

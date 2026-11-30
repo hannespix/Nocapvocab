@@ -45,6 +45,7 @@ export function verbForms(word) {
  return [];
 }
 const orthography=s=>String(s??'').normalize('NFC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
+const dictationSpelling=s=>orthography(s).replace(/\s*[.!?…]+$/u,'').toLowerCase();
 export const normalize=s=>String(s??'').normalize('NFKC').toLocaleLowerCase('en').replace(/[’‘]/g,"'").replace(/[.!?]/g,'').replace(/\s+/g,' ').trim();
 const bare=(s,lang)=>normalize(s).replace(lang==='en'?/^to\s+/:lang==='de'?/^(?:der|die|das|ein|eine)\s+/:/$^/,'');
 const canonical=(s,lang)=>lang==='en'?s.replace(/[a-z]+/g,t=>equivalents.get(t)||t):s;
@@ -59,13 +60,17 @@ export function judgeAnswer(value,expected,lang='en',aliases=[],options={}){
   const answers=String(value??'').split(/\s*[,;/|–—]\s*/);
   const forms=verbForms({en:expected});
   if(answers.length!==3||forms.length!==3)return {correct:false,variant:false};
-  const results=forms.map((form,index)=>judgeAnswer(answers[index],form,'en',[],{strict:options.strict}));
+  const results=forms.map((form,index)=>judgeAnswer(answers[index],form,'en',[],{strict:options.strict,spoken:options.spoken}));
   const correct=results.every(result=>result.correct);
   return {correct,variant:correct&&results.some(result=>result.variant)};
  }
  const actual=options.strict?orthography(value):bare(value,lang);
  const targets=answerVariants(expected,lang,aliases,options.strict);if(!actual)return {correct:false,variant:false};
  if(targets.includes(actual))return {correct:true,variant:false};
+ if(options.strict&&options.spoken){
+  const dictated=dictationSpelling(actual);
+  if(dictated&&targets.some(target=>dictationSpelling(target)===dictated))return {correct:true,variant:true};
+ }
  if(!options.strict&&lang==='en'&&targets.some(t=>canonical(t,lang)===canonical(actual,lang)))return {correct:true,variant:true};
  return {correct:false,variant:false};
 }
@@ -75,7 +80,8 @@ export const isDue=(w,now=Date.now())=>!w.recalled||!w.due||w.due<=now;
 export const isRecallMode=mode=>mode==='type'||mode==='speak';
 export function answerIssue(value,expected,language,aliases=[],options={}) {
  if(options.forms)return 'Schreib alle drei Formen in der Reihenfolge auf der Karte.';
- const actual=orthography(value),wanted=orthography(expected);
+ const spelling=options.spoken?dictationSpelling:orthography;
+ const actual=spelling(value),wanted=spelling(expected);
  const formatless=text=>text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  if(actual!==wanted&&actual.toLowerCase()===wanted.toLowerCase())
   return 'Achte auf die Groß- und Kleinschreibung.';
@@ -83,7 +89,7 @@ export function answerIssue(value,expected,language,aliases=[],options={}) {
   return 'Schau dir die Akzente in der Lösung an.';
  if(options.strict){
   const relaxed=judgeAnswer(value,expected,language,aliases);
-  if(relaxed.variant)return 'Diese Schreibvariante gibt es auch. In diesem Test wird '+wanted+' erwartet.';
+  if(relaxed.variant)return 'Diese Schreibvariante gibt es auch. In diesem Test wird '+orthography(expected)+' erwartet.';
   if(relaxed.correct)return 'Achte auf die vollständige Schreibweise in der Lösung.';
  }
  return '';
@@ -208,7 +214,7 @@ const SAMPLE=[['apple','Apfel'],['beautiful','schön'],['to discover','entdecken
 const uid=()=>crypto.randomUUID();
 const usableId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(value)&&value!=='__proto__'&&value!=='constructor'&&value!=='prototype';
 export function newWord(en,de,lesson='Meine Vokabeln',language='en'){return {id:uid(),language:language==='fr'?'fr':'en',travelDay:'',en:en.trim(),de:de.trim(),lesson:lesson.trim()||'Meine Vokabeln',topic:'',level:0,due:0,seen:0,mistakes:0,lastWrong:false,aliases:{en:[],de:[]}};}
-export function newDatabase(){return {recallVersion:1,assessmentVersion:1,storyVersion:1,storyBook:[],words:SAMPLE.map(([en,de])=>newWord(en,de,'Starter')),stars:0,streak:0,total:0,correct:0,history:{},imports:[],journey:{avatar:'capybara',distance:{en:0,fr:0}},tests:[],preferences:{motion:true,haptics:true,sound:false,quiet:false},settings:{language:'en',target:'everyday',testId:'',testPractice:'mastery',topic:'',lesson:'',focus:'due',size:10,mode:'choice',direction:'de'},session:null,pausedSessions:{}};}
+export function newDatabase(){return {recallVersion:1,assessmentVersion:1,storyVersion:1,storyBook:[],words:SAMPLE.map(([en,de])=>newWord(en,de,'Starter')),stars:0,streak:0,total:0,correct:0,history:{},imports:[],journey:{avatar:'capybara',distance:{en:0,fr:0}},tests:[],preferences:{motion:true,haptics:true,sound:false,quiet:false,explanations:true,sayings:true,rewardSayings:true},settings:{language:'en',target:'everyday',testId:'',testPractice:'mastery',topic:'',lesson:'',focus:'due',size:10,mode:'choice',direction:'de'},session:null,pausedSessions:{}};}
 export function sessionForLanguage(db,language){
  if(db?.session&&(db.session.language||db.settings?.language||'en')===language)return db.session;
  return db?.pausedSessions?.[language]??null;
@@ -234,8 +240,13 @@ const count=(v,max=1e9)=>Number.isFinite(v)&&v>=0?Math.min(max,Math.floor(v)):0;
 function cleanSessionChallenge(c){if(!c||typeof c.id!=='string'||!Number.isInteger(c.correct)||c.correct<0||c.correct>20)return null;return {id:c.id.slice(0,32),nickname:typeof c.nickname==='string'?c.nickname.slice(0,40):'Lernbuddy',correct:c.correct,title:typeof c.title==='string'?c.title.slice(0,100):'Challenge'};}
 export function migrateDatabase(input){
  if(!input||!Array.isArray(input.words)||input.words.length>10000||!input.words.every(w=>w&&typeof w.en==='string'&&typeof w.de==='string'&&w.en.trim()&&w.de.trim()))throw Error('Keine gültige Vokabel-Sicherung.');
- const base=newDatabase(),ids=new Set();const words=input.words.map(w=>{const id=usableId(w.id)&&!ids.has(w.id)?w.id:uid();ids.add(id);return {id,...(cleanRecall(w.practice)?{practice:cleanRecall(w.practice)}:{}),...(w.recalled===true?{recalled:true}:{}),...(typeof w.context==='string'&&w.context.trim()?{context:w.context.trim().slice(0,300)}:{}),education:cleanEducation(w.education),language:w.language==='fr'?'fr':'en',travelDay:typeof w.travelDay==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(w.travelDay)?w.travelDay:'',topic:typeof w.topic==='string'?w.topic.trim().slice(0,100):'',en:w.en.slice(0,500),de:w.de.slice(0,500),lesson:typeof w.lesson==='string'&&w.lesson.trim()?w.lesson.slice(0,100):'Meine Vokabeln',level:count(w.level,5),due:count(w.due,1e14),seen:count(w.seen??w.level),mistakes:count(w.mistakes),lastWrong:!!w.lastWrong,aliases:{en:Array.isArray(w.aliases?.en)?w.aliases.en.filter(x=>typeof x==='string').slice(0,20):[],de:Array.isArray(w.aliases?.de)?w.aliases.de.filter(x=>typeof x==='string').slice(0,20):[]}};});
- const settings={...base.settings};for(const key of Object.keys(settings)){if(input.settings?.[key]!==undefined)settings[key]=input.settings[key];}if(!['en','fr'].includes(settings.language))settings.language='en';if(!['due','all','difficult','new'].includes(settings.focus))settings.focus='due';if(!['choice','type','speak'].includes(settings.mode))settings.mode='choice';if(!['random','en','de'].includes(settings.direction))settings.direction='random';if(![5,10,20].includes(settings.size))settings.size=10;if(!words.some(w=>w.lesson===settings.lesson))settings.lesson='';
+ const base=newDatabase(),ids=new Set();
+ for(const key of Object.keys(base.preferences)){
+  const value=input.preferences?.[key];
+  if(typeof value==='boolean')base.preferences[key]=value;
+ }
+ const words=input.words.map(w=>{const id=usableId(w.id)&&!ids.has(w.id)?w.id:uid();ids.add(id);return {id,...(cleanRecall(w.practice)?{practice:cleanRecall(w.practice)}:{}),...(w.recalled===true?{recalled:true}:{}),...(typeof w.context==='string'&&w.context.trim()?{context:w.context.trim().slice(0,300)}:{}),education:cleanEducation(w.education),language:w.language==='fr'?'fr':'en',travelDay:typeof w.travelDay==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(w.travelDay)?w.travelDay:'',topic:typeof w.topic==='string'?w.topic.trim().slice(0,100):'',en:w.en.slice(0,500),de:w.de.slice(0,500),lesson:typeof w.lesson==='string'&&w.lesson.trim()?w.lesson.slice(0,100):'Meine Vokabeln',level:count(w.level,5),due:count(w.due,1e14),seen:count(w.seen??w.level),mistakes:count(w.mistakes),lastWrong:!!w.lastWrong,aliases:{en:Array.isArray(w.aliases?.en)?w.aliases.en.filter(x=>typeof x==='string').slice(0,20):[],de:Array.isArray(w.aliases?.de)?w.aliases.de.filter(x=>typeof x==='string').slice(0,20):[]}};});
+ const settings={...base.settings};for(const key of Object.keys(settings)){if(input.settings?.[key]!==undefined)settings[key]=input.settings[key];}if(!['en','fr'].includes(settings.language))settings.language='en';if(!['due','all','difficult','new'].includes(settings.focus))settings.focus='due';if(!['choice','type','speak','cards'].includes(settings.mode))settings.mode='choice';if(!['random','en','de'].includes(settings.direction))settings.direction='random';if(![5,10,20].includes(settings.size))settings.size=10;if(!words.some(w=>w.lesson===settings.lesson))settings.lesson='';
  const testIds=new Set();const tests=(Array.isArray(input.tests)?input.tests:[]).slice(0,100).filter(t=>t&&typeof t.name==='string'&&t.name.trim()&&Array.isArray(t.wordIds)).map(t=>{const id=usableId(t.id)&&!testIds.has(t.id)?t.id:uid();testIds.add(id);const wordIds=[...new Set(t.wordIds.filter(id=>ids.has(id)))];const members=new Set(wordIds);const recalledWordIds=Array.isArray(t.recalledWordIds)?[...new Set(t.recalledWordIds.filter(id=>members.has(id)))]:[];const profile=assessmentProfile(t.profile);
  const proof=Object.fromEntries(wordIds.flatMap(id=>{const value=cleanRecall(t.proof?.[id]);return value?[[id,value]]:[];}));
  return {id,...(t.profile||Object.keys(proof).length?{profile,proof}:{}),sourceShareId:typeof t.sourceShareId==='string'&&/^[a-f0-9]{32}$/.test(t.sourceShareId)?t.sourceShareId:'',language:t.language==='fr'?'fr':'en',name:t.name.trim().slice(0,100),date:typeof t.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)?t.date:'',wordIds,...(recalledWordIds.length?{recalledWordIds}:{})};});if(!['everyday','test'].includes(settings.target))settings.target='everyday';if(!tests.some(t=>t.id===settings.testId&&t.language===settings.language))settings.testId=tests.find(t=>t.language===settings.language)?.id||'';
@@ -277,7 +288,7 @@ export function migrateDatabase(input){
     answered-(items.length-pending.length+results.length);
    mastery={pending,reviews:due,attempts:answered,mistakes};
   }else if(results.length>items.length||!results.every((r,i)=>r?.id===items[i].id&&typeof r.correct==='boolean'))return null;
-  return {...(Array.isArray(s.storyIds)?{storyIds:s.storyIds.filter(id=>typeof id==='string'&&id.length<=135).slice(-15)}:{}),...(s.assessment?{assessment:assessmentProfile(s.assessment)}:{}),language:s.language==='fr'?'fr':(words.find(w=>w.id===items[0].id)?.language||'en'),journeyStart:count(s.journeyStart),challenge:cleanSessionChallenge(s.challenge),testId:typeof s.testId==='string'?s.testId:'',testName:typeof s.testName==='string'?s.testName.slice(0,100):'',items,results,index,lesson:typeof s.lesson==='string'?s.lesson:'',mode:['choice','type','speak'].includes(s.mode)?s.mode:'choice',stars:count(s.stars),...(mastery?{mastery}:{})};
+  return {...(Array.isArray(s.storyIds)?{storyIds:s.storyIds.filter(id=>typeof id==='string'&&id.length<=135).slice(-15)}:{}),...(s.assessment?{assessment:assessmentProfile(s.assessment)}:{}),language:s.language==='fr'?'fr':(words.find(w=>w.id===items[0].id)?.language||'en'),journeyStart:count(s.journeyStart),challenge:cleanSessionChallenge(s.challenge),testId:typeof s.testId==='string'?s.testId:'',testName:typeof s.testName==='string'?s.testName.slice(0,100):'',items,results,index,lesson:typeof s.lesson==='string'?s.lesson:'',mode:['choice','type','speak','cards'].includes(s.mode)?s.mode:'choice',stars:count(s.stars),...(mastery?{mastery}:{})};
  };
  const active=readSession(input.session),recent=readSession(input.recentRound);
  const recentRound=recent&&!recent.mastery&&recent.results.length===recent.items.length?recent:null;
@@ -294,7 +305,7 @@ export function migrateDatabase(input){
   settings.testId=tests.find(test=>test.language===settings.language)?.id||'';
  }
  if(!words.some(word=>word.language===settings.language&&word.lesson===settings.lesson))settings.lesson='';
- return {...base,words,storyBook:mergeStoryBook(input.storyBook),journey:{avatar:['owl','fox','bot'].includes(input.journey?.avatar)?input.journey.avatar:base.journey.avatar,distance:{en:count(input.journey?.distance?.en),fr:count(input.journey?.distance?.fr)}},stars:count(input.stars),streak:count(input.streak),total:count(input.total),correct:Math.min(count(input.correct),count(input.total)),history,tests,imports,recentRound,preferences:{motion:input.preferences?.motion!==false,haptics:input.preferences?.haptics!==false,sound:input.preferences?.sound===true,quiet:input.preferences?.quiet===true},settings,session,pausedSessions:sessions};
+ return {...base,words,storyBook:mergeStoryBook(input.storyBook),journey:{avatar:['owl','fox','bot'].includes(input.journey?.avatar)?input.journey.avatar:base.journey.avatar,distance:{en:count(input.journey?.distance?.en),fr:count(input.journey?.distance?.fr)}},stars:count(input.stars),streak:count(input.streak),total:count(input.total),correct:Math.min(count(input.correct),count(input.total)),history,tests,imports,recentRound,settings,session,pausedSessions:sessions};
 }
 export function recordAnswer(db,word,correct,now=Date.now(),mode=db.session?.mode||db.settings.mode,testId=db.session?.testId??'',attempt=null){
  db.total++;let stars=0;
@@ -401,5 +412,5 @@ export function awardJourney(db,word,correct,now=Date.now()){
 export function cleanEducation(value){
  if(!value||typeof value!=='object'||typeof value.explanation!=='string'||!value.explanation.trim()||typeof value.example!=='string'||typeof value.exampleDe!=='string')return null;
  const text=(v,max)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,max):'';
- return {version:[2,3].includes(value.version)?value.version:1,verbType:['regular','irregular','none'].includes(value.verbType)?value.verbType:'unknown',explanationLanguage:['en','fr'].includes(value.explanationLanguage)?value.explanationLanguage:'de',...(value.explanationLanguage==='fr'&&value.explanationLocale==='fr-FR'?{explanationLocale:'fr-FR'}:{}),explanationDe:text(value.explanationDe,900),memoryTipDe:text(value.memoryTipDe,400),translation:text(value.translation,500),topic:text(value.topic,100),partOfSpeech:text(value.partOfSpeech,60),explanation:text(value.explanation,900),example:text(value.example,500),exampleDe:text(value.exampleDe,500),memoryTip:text(value.memoryTip,400),forms:(value.version===3&&(value.verbType==='none'||value.explanationLanguage==='en'&&value.verbType==='regular')?[]:Array.isArray(value.forms)?value.forms:[]).slice(0,value.version===3?(value.explanationLanguage==='en'?3:6):14).filter(f=>f&&typeof f.label==='string'&&typeof f.text==='string').map(f=>({label:text(f.label,80),text:text(f.text,200)})),source:'ai',generatedAt:Number.isFinite(value.generatedAt)?value.generatedAt:0};
+ return {version:[2,3].includes(value.version)?value.version:1,verbType:['regular','irregular','none'].includes(value.verbType)?value.verbType:'unknown',explanationLanguage:['en','fr'].includes(value.explanationLanguage)?value.explanationLanguage:'de',...(value.explanationLanguage==='fr'&&value.explanationLocale==='fr-FR'?{explanationLocale:'fr-FR'}:{}),explanationDe:text(value.explanationDe,900),memoryTipDe:text(value.memoryTipDe,400),translation:text(value.translation,500),topic:text(value.topic,100),partOfSpeech:text(value.partOfSpeech,60),explanation:text(value.explanation,900),...(text(value.wordOrigin,200)?{wordOrigin:text(value.wordOrigin,200)}:{}),example:text(value.example,500),exampleDe:text(value.exampleDe,500),memoryTip:text(value.memoryTip,400),forms:(value.version===3&&(value.verbType==='none'||value.explanationLanguage==='en'&&value.verbType==='regular')?[]:Array.isArray(value.forms)?value.forms:[]).slice(0,value.version===3?(value.explanationLanguage==='en'?3:6):14).filter(f=>f&&typeof f.label==='string'&&typeof f.text==='string').map(f=>({label:text(f.label,80),text:text(f.text,200)})),source:'ai',generatedAt:Number.isFinite(value.generatedAt)?value.generatedAt:0};
 }

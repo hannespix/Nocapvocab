@@ -20,6 +20,7 @@ import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.speech.tts.UtteranceProgressListener;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.WindowInsets;
@@ -57,7 +58,7 @@ public final class LearnActivity extends Activity {
     private static final String SITE_HOST = "nocapvocab.pixer.chatgpt.site";
     private static final String SITE = "https://" + SITE_HOST;
     private static final int PICK_FILE = 41;
-    private static final int SAVE_BACKUP = 42;
+    private static final int SAVE_DOCUMENT = 42;
     private static final long[] ANSWER_HAPTIC = {0, 18, 25, 30};
     private static final long[] MILESTONE_HAPTIC = {0, 30, 35, 50, 45, 25};
 
@@ -66,7 +67,7 @@ public final class LearnActivity extends Activity {
     private ValueCallback<Uri[]> fileResult;
     private Uri cameraUri;
     private File cameraFile;
-    private String backup;
+    private PendingDocument pendingDocument;
     private TextToSpeech speech;
     private OfflineDictation dictation;
     private volatile boolean speechReady;
@@ -241,14 +242,14 @@ public final class LearnActivity extends Activity {
                 }
             }
             finishFilePick(selected);
-        } else if (request == SAVE_BACKUP) {
-            String contents = backup;
-            backup = null;
-            if (result == RESULT_OK && data != null && data.getData() != null && contents != null) {
+        } else if (request == SAVE_DOCUMENT) {
+            PendingDocument document = pendingDocument;
+            pendingDocument = null;
+            if (result == RESULT_OK && data != null && data.getData() != null && document != null) {
                 Uri destination = data.getData();
                 if (!"content".equals(destination.getScheme())
                         || !hasExternalUriPermission(destination, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) return;
-                new Thread(() -> saveBackup(destination, contents), "vocabulary-backup").start();
+                new Thread(() -> saveDocument(destination, document), "vocabulary-export").start();
             }
         }
     }
@@ -276,14 +277,31 @@ public final class LearnActivity extends Activity {
         }
     }
 
-    private void saveBackup(Uri path, String contents) {
+    private record PendingDocument(byte[] bytes, int savedMessage, int failedMessage) {}
+
+    private void chooseDocumentDestination(String filename, String type, PendingDocument document) {
+        runOnUiThread(() -> {
+            if (pendingDocument != null) return;
+            pendingDocument = document;
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType(type).putExtra(Intent.EXTRA_TITLE, filename), SAVE_DOCUMENT);
+            } catch (ActivityNotFoundException exception) {
+                pendingDocument = null;
+                notifyUser(R.string.learner_picker_unavailable);
+            }
+        });
+    }
+
+    private void saveDocument(Uri path, PendingDocument document) {
         try (OutputStream stream = getContentResolver().openOutputStream(path, "wt")) {
             if (stream == null) throw new IOException();
-            stream.write(contents.getBytes(StandardCharsets.UTF_8));
-            notifyUser(R.string.learner_backup_saved);
+            stream.write(document.bytes());
         } catch (IOException | SecurityException exception) {
-            notifyUser(R.string.learner_backup_failed);
+            notifyUser(document.failedMessage());
+            return;
         }
+        notifyUser(document.savedMessage());
     }
 
     private void playbackFinished(String id, boolean failed) {
@@ -444,17 +462,24 @@ public final class LearnActivity extends Activity {
                 notifyUser(R.string.learner_backup_failed);
                 return;
             }
-            runOnUiThread(() -> {
-                if (backup != null) return;
-                backup = contents;
-                try {
-                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("application/json").putExtra(Intent.EXTRA_TITLE, filename), SAVE_BACKUP);
-                } catch (ActivityNotFoundException exception) {
-                    backup = null;
-                    notifyUser(R.string.learner_picker_unavailable);
-                }
-            });
+            chooseDocumentDestination(filename, "application/json",
+                    new PendingDocument(contents.getBytes(StandardCharsets.UTF_8),
+                            R.string.learner_backup_saved, R.string.learner_backup_failed));
+        }
+
+        @JavascriptInterface
+        public void saveVocabularyPdf(String filename, String encoded) {
+            if (filename == null || !filename.matches("nocapvocab-[a-z0-9-]{1,80}\\.pdf")
+                    || encoded == null || encoded.length() > 18_000_000 || !encoded.startsWith("JVBERi0")) {
+                notifyUser(R.string.learner_pdf_failed);
+                return;
+            }
+            try {
+                chooseDocumentDestination(filename, "application/pdf", new PendingDocument(
+                        Base64.decode(encoded, Base64.NO_WRAP), R.string.learner_pdf_saved, R.string.learner_pdf_failed));
+            } catch (IllegalArgumentException exception) {
+                notifyUser(R.string.learner_pdf_failed);
+            }
         }
 
         @JavascriptInterface

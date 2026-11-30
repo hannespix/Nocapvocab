@@ -26,3 +26,20 @@ test('sync from an older APK retains verified test words and ignores old quiz jo
  assert.equal(journeyStatus(state,'en','a').distance,1);
  assert.equal(journeyStatus(state,'en','').distance,2);
 });
+
+test('sync keeps display preferences when an older app saves without them',async t=>{
+ const DB=database(),initial=newDatabase();
+ t.after(()=>DB.sqlite.close());
+ Object.assign(initial.preferences,{explanations:false,sayings:false,rewardSayings:false});
+ assert.equal((await handleAccount(request('owner',{state:initial,expectedRevision:0}),{DB})).status,200);
+ const legacy=structuredClone(initial);
+ for(const key of ['explanations','sayings','rewardSayings'])delete legacy.preferences[key];
+ legacy.preferences.sound=true;
+ assert.equal((await handleAccount(request('owner',{state:legacy,expectedRevision:1}),{DB})).status,200);
+ const saved=await(await handleAccount(request('owner'),{DB})).json();
+ assert.deepEqual(saved.state.preferences,{...initial.preferences,sound:true});
+ saved.state.preferences.sayings=true;
+ assert.equal((await handleAccount(request('owner',{state:saved.state,expectedRevision:2}),{DB})).status,200);
+ const updated=await(await handleAccount(request('owner'),{DB})).json();
+ assert.deepEqual(updated.state.preferences,{...initial.preferences,sound:true,sayings:true});
+});
