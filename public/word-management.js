@@ -1,4 +1,4 @@
-import {newWord, normalize, primaryEnglish, judgeAnswer} from './learning-core.js';
+import {newWord, normalize, primaryEnglish, judgeAnswer, openSessions} from './learning-core.js';
 
 export const pairKey = (en, de) => JSON.stringify([normalize(en), normalize(de)]);
 const keyOf = word => pairKey(word.en, word.de);
@@ -152,7 +152,7 @@ export function removeTestWords(db, test, ids) {
 
 export function removeCollectionWords(db, ids) {
   const set = new Set(ids);
-  if (db.session?.items.some(item => set.has(item.id))) return null;
+  if (openSessions(db).some(session => session.items.some(item => set.has(item.id)))) return null;
   const deleted = db.words.map((word, index) => ({word, index})).filter(({word}) => set.has(word.id));
   const tests = db.tests.map(test => ({id:test.id, ids:test.wordIds.filter(id => set.has(id)),
     recalled:(test.recalledWordIds || []).filter(id => set.has(id)),proof:Object.entries(test.proof||{}).filter(([id])=>set.has(id))})).filter(t => t.ids.length);
@@ -199,6 +199,7 @@ export function undoWordImport(db, id) {
   const test = db.tests.find(t => t.id === entry.testId);
   const othersForTest = test ? db.imports.filter(row => row.testId === test.id) : [];
   let unlinked = 0;
+  const sessions = openSessions(db);
   if (test) {
     const remove = new Set();
     for (const wordId of entry.linkedIds) {
@@ -213,13 +214,13 @@ export function undoWordImport(db, id) {
     unlinked = remove.size;
     if (entry.createdTest) {
       if (othersForTest.length) othersForTest[0].createdTest = true;
-      else if (!test.wordIds.length && db.session?.testId !== test.id) {
+      else if (!test.wordIds.length && !sessions.some(session => session.testId === test.id)) {
         db.tests = db.tests.filter(t => t !== test);
         if (db.settings.testId === test.id) db.settings.testId = '';
       }
     }
   }
-  const used = new Set([...db.tests.flatMap(t => t.wordIds), ...(db.session?.items || []).map(item => item.id)]);
+  const used = new Set([...db.tests.flatMap(t => t.wordIds), ...sessions.flatMap(session => session.items.map(item => item.id))]);
   const deleted = new Set();
   let kept = 0;
   const words = new Map(db.words.map(word => [word.id, word]));
@@ -238,7 +239,7 @@ export function undoWordImport(db, id) {
 export function mergeWordDuplicates(db, selectedIds) {
   const selected = new Set(selectedIds);
   const groups = duplicateGroups(db.words.filter(word => selected.has(word.id)));
-  const active = new Set(db.session?.items.map(item => item.id));
+  const active = new Set(openSessions(db).flatMap(session => session.items.map(item => item.id)));
   const replacements = new Map();
   let skipped = 0;
   for (const group of groups) {

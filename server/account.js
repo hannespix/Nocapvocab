@@ -54,13 +54,18 @@ export async function handleAccount(request,env,allowAI=true){
   if(request.headers.get('origin')!==new URL(request.url).origin)return reply({message:'Bitte dein Konto direkt in NoCapVocab öffnen.'},403);
   if(!request.headers.get('content-type')?.startsWith('application/json'))return reply({message:'Ungültiges Format.'},415);
   let body,state;try{body=await accountBody(request);if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<0)throw Error('revision');state=migrateDatabase(body.state);}catch{return reply({message:'Der Lernstand konnte nicht gespeichert werden. Bitte prüfe die importierte Sicherung oder verkleinere sie.'},400);}
-  if(body.expectedRevision>0&&(body.state?.recallVersion!==1||body.state?.assessmentVersion!==1||body.state?.storyVersion!==1)){
+  if(body.expectedRevision>0&&(body.state?.recallVersion!==1||body.state?.assessmentVersion!==1||body.state?.storyVersion!==1||!Object.hasOwn(body.state,'pausedSessions'))){
    const previous=await env.DB.prepare('SELECT state FROM user_progress WHERE user_id=? AND revision=?').bind(id,body.expectedRevision).first();
    if(previous){
     const old=JSON.parse(previous.state);
     if(body.state?.recallVersion!==1)keepRecallFromOlderClients(state,old);
     if(body.state?.assessmentVersion!==1)keepAssessmentFromOlderClients(state,old);
     if(body.state?.storyVersion!==1)state.storyBook=mergeStoryBook(old.storyBook,state.storyBook);
+    if(!Object.hasOwn(body.state,'pausedSessions')&&old.pausedSessions){
+     const restored=migrateDatabase({...state,pausedSessions:old.pausedSessions});
+     state.session=restored.session;
+     state.pausedSessions=restored.pausedSessions;
+    }
    }
   }
   const updated=Date.now();const serialized=JSON.stringify(state);if(serialized.length>1200000)return reply({message:'Deine Sammlung ist zu groß. Bitte sichere sie zuerst als Datei.'},413);

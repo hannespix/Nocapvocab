@@ -1,5 +1,5 @@
 import {mergeStoryBook} from './story-core.js';
-import {assessmentKey,migrateDatabase} from './learning-core.js';
+import {assessmentKey,migrateDatabase,sessionForLanguage} from './learning-core.js';
 
 export const sameState=(left,right)=>JSON.stringify(left)===JSON.stringify(right);
 
@@ -102,11 +102,18 @@ export async function mergeAccountState(base,local,remote,choose=async()=>false)
  const history=Object.fromEntries([...new Set([...Object.keys(remote.history),...Object.keys(local.history)])].map(day=>
   [day,counters(base?.history[day],local.history[day],remote.history[day],['total','correct'])]
  ));
+ const settings=fields(base?.settings,local.settings,remote.settings);
+ const sessionLanguage=settings.language==='fr'?'fr':'en';
+ const sessions={};
+ for(const language of ['en','fr']){
+  sessions[language]=await pick(sessionForLanguage(base,language),sessionForLanguage(local,language),
+   sessionForLanguage(remote,language),'Offene Runde '+(language==='fr'?'Französisch':'Englisch'),'Stand');
+ }
  return migrateDatabase({
   ...remote,...counters(base,local,remote,['total','correct','stars']),streak:local.streak,
-  words,tests,imports,history,storyBook:mergeStoryBook(remote.storyBook,local.storyBook),settings:fields(base?.settings,local.settings,remote.settings),
+  words,tests,imports,history,storyBook:mergeStoryBook(remote.storyBook,local.storyBook),settings,
   preferences:fields(base?.preferences,local.preferences,remote.preferences),
-  session:await pick(base?.session,local.session,remote.session,'Offene Runde','Stand'),
+  session:sessions[sessionLanguage],pausedSessions:sessions,
   recentRound:base&&sameState(local.recentRound,base.recentRound)?remote.recentRound:local.recentRound??remote.recentRound,
   journey:{avatar:fields(base?.journey,local.journey,remote.journey).avatar,
    distance:counters(base?.journey.distance,local.journey.distance,remote.journey.distance,['en','fr'])}

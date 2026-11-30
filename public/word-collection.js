@@ -1,5 +1,5 @@
 import {audioAction} from './pronunciation.js';
-import {normalize, isDifficult} from './learning-core.js';
+import {normalize, isDifficult, openSessions} from './learning-core.js';
 import {duplicateGroups, removeCollectionWords, removeTestWords, mergeWordDuplicates, undoWordImport, retainWords, retainTest} from './word-management.js';
 import {openWordActions, uiIcon} from './navigation.js';
 
@@ -148,7 +148,7 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
   async function deleteWords(ids) {
     const db = getDB();
     const set = new Set(ids);
-    if (db.session?.items.some(item => set.has(item.id))) {
+    if (openSessions(db).some(session => session.items.some(item => set.has(item.id)))) {
       toast('Ein Wort in der Auswahl gehört zur offenen Runde. Beende die Runde oder wähle es ab.');
       return;
     }
