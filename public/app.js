@@ -25,12 +25,13 @@ const modeHints={
 };
 const guide=$('learningguide'),guideKey='nocapvocab-learning-guide-v1';
 let guideDismissed=false;
-$('guideclose').onclick=() => guide.close();
-$('openguide').onclick=() => guide.showModal();
-guide.addEventListener('close',()=>{
+function rememberGuideDismissal(){
  guideDismissed=true;
  try{localStorage.setItem(guideKey,'dismissed');}catch{}
-});
+}
+$('guideclose').onclick=()=>{rememberGuideDismissal();guide.close();};
+$('openguide').onclick=()=>guide.showModal();
+guide.addEventListener('cancel',rememberGuideDismissal);
 function showFirstGuide(){
  if(guideDismissed||page!=='learn'||screen!=='home'||db.session||document.querySelector('dialog[open]'))return;
  try{if(localStorage.getItem(guideKey)==='dismissed')return;}catch{}
