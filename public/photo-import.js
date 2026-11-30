@@ -29,7 +29,7 @@ const wait = (milliseconds, signal) => new Promise((resolve, reject) => {
   if (signal.aborted) stop();
 });
 
-export function initImport({getDB, hasSession, aiEnabled}) {
+export function initImport({getDB, onBusyChange, aiEnabled}) {
   const $ = id => document.getElementById(id);
   const show = (id, visible) => $(id).classList.toggle('hidden', !visible);
   const tabs = [...document.querySelectorAll('[data-import-method]')];
@@ -93,7 +93,7 @@ export function initImport({getDB, hasSession, aiEnabled}) {
     busy = value;
     for (const id of buttons) $(id).disabled = busy;
     for (const tab of [...tabs, ...kinds]) tab.disabled = busy;
-    $('language').disabled = busy || hasSession();
+    onBusyChange();
     $('pairs').disabled = busy;
     renderProgress();
     refreshMatches();

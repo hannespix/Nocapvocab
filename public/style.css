@@ -54,7 +54,7 @@
 [hidden]{display:none!important}
 .app-header{max-width:none;margin-inline:0;padding-left:max(24px,calc((100% - 1120px)/2),env(safe-area-inset-left));padding-right:max(24px,calc((100% - 1120px)/2),env(safe-area-inset-right));position:sticky;top:0;z-index:20;min-height:72px;height:auto;background:#101022f5;backdrop-filter:blur(16px);padding-top:env(safe-area-inset-top);flex-wrap:nowrap}
 .header-tools{display:flex;align-items:center;gap:12px;width:auto}
-.header-language{font-size:14px;color:var(--muted);font-weight:600}
+.header-language{min-width:44px;min-height:44px;padding:.25rem;background:transparent;border:0;font-size:14px;color:var(--muted);font-weight:600}.header-language:hover,.header-language:focus-visible{color:var(--cyan)}
 .menu-trigger{display:flex;align-items:center;gap:8px;min-height:48px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#24213e;font-weight:600}
 .menu-trigger:hover{border-color:var(--cyan)}
 main{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
