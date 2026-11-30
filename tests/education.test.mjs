@@ -33,7 +33,7 @@ test('education uses structured output without profile data and is retained in a
 test('billing failure exposes actionable message without provider internals',async t=>{const DB=database();t.mock.method(globalThis,'fetch',async()=>new Response(JSON.stringify({error:{code:'credit_balance_exhausted',message:'secret-detail'}}),{status:429}));const response=await handleEducation(request(),{DB,OPENAI_API_KEY:'test'});assert.equal(response.status,503);const body=await response.text();assert.match(body,/billing_required/);assert.doesNotMatch(body,/secret-detail/);DB.sqlite.close();});
 test('refusal or incomplete responses never become a saved learning card',async t=>{const DB=database();t.mock.method(globalThis,'fetch',async()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'refusal',refusal:'Declined'}]}]})));assert.equal((await handleEducation(request(),{DB,OPENAI_API_KEY:'test'})).status,422);DB.sqlite.close();});
 test('durable education rate limits prevent extra provider requests',async t=>{const DB=database();const day=new Date().toISOString().slice(0,10);DB.sqlite.prepare('INSERT INTO scan_limits VALUES (?,?,?)').run('education:global:'+day,300,Date.now()+86400000);let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return success();});assert.equal((await handleEducation(request(),{DB,OPENAI_API_KEY:'test'})).status,429);assert.equal(calls,0);DB.sqlite.close();});
-test('education bounds stored content and selects the requested language',()=>{assert.equal(cleanEducation({explanation:2}),null);const clean=cleanEducation({...fixture,forms:Array(50).fill({label:'x',text:'y'}),explanation:'x'.repeat(3000)});assert.equal(clean.forms.length,14);assert.equal(clean.explanation.length,900);assert.match(educationRequest({word:'test',language:'fr'}).instructions,/Französisch aus Frankreich/);});
+test('education bounds stored content and selects the requested language',()=>{assert.equal(cleanEducation({explanation:2}),null);const clean=cleanEducation({...fixture,forms:Array(50).fill({label:'x',text:'y'}),explanation:'x'.repeat(3000)});assert.equal(clean.forms.length,14);assert.equal(clean.explanation.length,900);assert.match(educationRequest({word:'test',language:'fr'}).instructions,/exclusivement en français de France/);});
 test('new cards preserve target-language explanations and separate German help through migration',async t=>{const DB=database();t.mock.method(globalThis,'fetch',async()=>success());const result=await (await handleEducation(request({word:'learn',language:'en'}),{DB,OPENAI_API_KEY:'test'})).json();assert.equal(result.education.version,3);assert.equal(result.education.explanationLanguage,'en');assert.equal(result.education.explanationDe,fixture.explanationDe);const db=newDatabase();db.words[0].education=result.education;assert.deepEqual(migrateDatabase(db).words[0].education,result.education);DB.sqlite.close();});
 test('old German cards are retained and marked for update rather than mislabeled as English',()=>{const card=cleanEducation(fixture);assert.equal(card.version,1);assert.equal(card.explanationLanguage,'de');});
 test('regular English verbs never retain unnecessary conjugation rows',async t=>{
@@ -49,4 +49,33 @@ test('irregular English cards require exactly three nonempty principal forms',as
  t.mock.method(globalThis,'fetch',async()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({...fixture,verbType:'irregular',forms})}]}]})));
  let response=await handleEducation(request({word:'go',language:'en'}),{DB,OPENAI_API_KEY:'test'});assert.equal(response.status,200);assert.deepEqual((await response.json()).education.forms,forms);
  forms=[...forms,{label:'Present',text:'I go'}];response=await handleEducation(request({word:'go',language:'en'}),{DB,OPENAI_API_KEY:'test'});assert.equal(response.status,422);DB.sqlite.close();
+});
+
+
+test('French cards and batch requests use a French-only learner prompt and preserve the German help',async t=>{
+ const DB=database();
+ t.after(()=>DB.sqlite.close());
+ const french={...fixture,translation:'Brot',topic:'Essen',partOfSpeech:'nom masculin',
+  explanation:'On mange du pain. Le pluriel est pains.',explanationDe:'Brot kann man essen.',
+  example:'Je mange du pain.',exampleDe:'Ich esse Brot.',memoryTip:'Pense à la boulangerie.'};
+ t.mock.method(globalThis,'fetch',async(_url,{body})=>{
+  const {instructions}=JSON.parse(body);
+  assert.match(instructions,/exclusivement en français de France/);
+  assert.match(instructions,/Réserve l’allemand aux champs translation, topic, explanationDe, exampleDe et memoryTipDe/);
+  assert.doesNotMatch(instructions,/English|Base form/);
+  return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(french)}]}]});
+ });
+ const response=await handleEducation(request({word:'le pain',language:'fr'}),{DB,OPENAI_API_KEY:'test'});
+ assert.equal(response.status,200);
+ const {education}=await response.json();
+ assert.equal(education.explanationLanguage,'fr');
+ assert.equal(education.explanationLocale,'fr-FR');
+ assert.equal(education.explanation,french.explanation);
+ assert.equal(education.explanationDe,french.explanationDe);
+ const db=newDatabase();
+ db.words[0].education=education;
+ assert.deepEqual(migrateDatabase(db).words[0].education,education);
+ const batch=educationRequest({language:'fr',words:[{word:'le pain',meaning:'Brot'}]});
+ assert.match(batch.instructions,/exactement une fiche par entrée/);
+ assert.match(batch.instructions,/exclusivement en français de France/);
 });
