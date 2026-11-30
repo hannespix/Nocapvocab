@@ -370,7 +370,7 @@ main{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
 .voice-source{font-size:.63rem;line-height:1.15;text-decoration:none;background:#24223b;color:#b0f5ff;border:1px solid #5bf5ff44;border-radius:.5rem;padding:.2rem .3rem;white-space:nowrap}
 .speech-compact .voice-source{position:absolute;inset-block-start:-.4rem;inset-inline-end:0;z-index:1}
 .voice-settings{min-width:0;margin:.75rem 0;padding:.65rem .8rem .75rem;border:1px solid var(--line);border-radius:.75rem}
-.voice-settings legend{font-weight:700;padding:0 .3rem}
+.voice-settings summary{font-weight:700;cursor:pointer;min-height:44px;align-content:center}
 .effects-settings .voice-settings label{display:grid;gap:.35rem}
 .voice-samples,.word-audio-pair{display:flex;gap:.2rem .65rem;flex-wrap:wrap;align-items:center}
 .word-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:.05rem}
