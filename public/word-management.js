@@ -141,6 +141,7 @@ export function removeTestWords(db, test, ids) {
   const set = new Set(ids);
   const removed = test.wordIds.filter(id => set.has(id));
   test.wordIds = test.wordIds.filter(id => !set.has(id));
+  if (test.recalledWordIds) test.recalledWordIds = test.recalledWordIds.filter(id => !set.has(id));
   for (const entry of db.imports) if (entry.testId === test.id) {
     entry.linkedIds = entry.linkedIds.filter(id => !set.has(id));
   }
@@ -152,7 +153,8 @@ export function removeCollectionWords(db, ids) {
   const set = new Set(ids);
   if (db.session?.items.some(item => set.has(item.id))) return null;
   const deleted = db.words.map((word, index) => ({word, index})).filter(({word}) => set.has(word.id));
-  const tests = db.tests.map(test => ({id:test.id, ids:test.wordIds.filter(id => set.has(id))})).filter(t => t.ids.length);
+  const tests = db.tests.map(test => ({id:test.id, ids:test.wordIds.filter(id => set.has(id)),
+    recalled:(test.recalledWordIds || []).filter(id => set.has(id))})).filter(t => t.ids.length);
   const imports = db.imports.map(entry => ({
     id:entry.id,
     relations:importRelations.map(field => [field, entry[field].filter(id => set.has(id))])
@@ -166,14 +168,18 @@ export function removeCollectionWords(db, ids) {
   for (const {id} of tests) {
     const test = db.tests.find(t => t.id === id);
     test.wordIds = test.wordIds.filter(wordId => !set.has(wordId));
+    if (test.recalledWordIds) test.recalledWordIds = test.recalledWordIds.filter(wordId => !set.has(wordId));
   }
   if (recent) db.recentRound = null;
   return {count:deleted.length, restore() {
     const present = new Set(db.words.map(word => word.id));
     for (const {word, index} of deleted) if (!present.has(word.id)) db.words.splice(index, 0, word);
-    for (const {id, ids} of tests) {
+    for (const {id, ids, recalled} of tests) {
       const test = db.tests.find(t => t.id === id);
-      if (test) test.wordIds = unique([...test.wordIds, ...ids]);
+      if (test) {
+        test.wordIds = unique([...test.wordIds, ...ids]);
+        if (recalled.length) test.recalledWordIds = unique([...(test.recalledWordIds || []),...recalled]);
+      }
     }
     for (const {id, relations} of imports) {
       const entry = db.imports.find(row => row.id === id);
@@ -199,6 +205,7 @@ export function undoWordImport(db, id) {
       else remove.add(wordId);
     }
     test.wordIds = test.wordIds.filter(wordId => !remove.has(wordId));
+    if (test.recalledWordIds) test.recalledWordIds = test.recalledWordIds.filter(wordId => !remove.has(wordId));
     unlinked = remove.size;
     if (entry.createdTest) {
       if (othersForTest.length) othersForTest[0].createdTest = true;
@@ -245,6 +252,7 @@ export function mergeWordDuplicates(db, selectedIds) {
       keep.lastWrong ||= word.lastWrong;
       keep.seen += word.seen;
       keep.mistakes += word.mistakes;
+      if (word.recalled) keep.recalled = true;
       keep.travelDay = [keep.travelDay, word.travelDay].sort().at(-1);
       keep.topic ||= word.topic;
       keep.education ||= word.education;
@@ -260,6 +268,7 @@ export function mergeWordDuplicates(db, selectedIds) {
   const keeperIds = new Set(replacements.values());
   for (const test of db.tests) {
     test.wordIds = remap(test.wordIds);
+    if (test.recalledWordIds) test.recalledWordIds = remap(test.recalledWordIds);
     // A link after a merge may have multiple histories. Keep it until explicitly edited.
     if (test.wordIds.some(id => keeperIds.has(id))) {
       for (const entry of db.imports) if (entry.testId === test.id) {

@@ -1,4 +1,4 @@
-import {newWord,normalize} from './learning-core.js';
+import {newWord,normalize,clearWordRecall} from './learning-core.js';
 export function snapshotTest(db,testId){
  const test=db.tests.find(t=>t.id===testId);if(!test)throw Error('Test nicht gefunden.');
  const words=new Map(db.words.map(word=>[word.id,word]));
@@ -39,6 +39,7 @@ export function applyTestSuggestion(db,share,suggestion){
  if(!original||!word||!test.wordIds.includes(word.id))throw Error('Das betroffene Wort wurde inzwischen entfernt.');
  if(word.en!==original.en||word.de!==original.de)throw Error('Dieses Wort wurde inzwischen geändert. Bitte den Vorschlag manuell prüfen.');
  // Keep corrections scoped to this test if another test shares the word.
- let target=word;if(db.tests.some(t=>t.id!==test.id&&t.wordIds.includes(word.id))){target={...structuredClone(word),id:crypto.randomUUID()};db.words.push(target);test.wordIds=test.wordIds.map(id=>id===word.id?target.id:id);}
+ let target=word;if(db.tests.some(t=>t.id!==test.id&&t.wordIds.includes(word.id))){target={...structuredClone(word),id:crypto.randomUUID()};db.words.push(target);test.wordIds=test.wordIds.map(id=>id===word.id?target.id:id);if(test.recalledWordIds)test.recalledWordIds=test.recalledWordIds.filter(id=>id!==word.id);}
+ clearWordRecall(db,target);
  Object.assign(target,{en:payload.en,de:payload.de,education:null,aliases:{en:[],de:[]},level:0,due:0});
 }

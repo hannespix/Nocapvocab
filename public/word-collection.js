@@ -87,8 +87,8 @@ export function initWordCollection({getDB, getWords, getTests, persist, render, 
       const edit = element('button', '', 'word-edit');
       edit.append(element('strong', word.en), element('small', word.lesson + (word.topic ? ' · ' + word.topic : '')));
       edit.setAttribute('aria-label', selecting ? word.en + ' auswählen oder abwählen' : word.en + ' bearbeiten');
-      const badge = element('span', isDifficult(word) ? 'Nochmal üben' : word.level >= 4 ? 'Sitzt sicher' : word.seen ? 'In Arbeit' : 'Neu',
-        'word-state' + (isDifficult(word) ? ' difficult' : word.level >= 4 ? ' mastered' : ''));
+      const badge = element('span', isDifficult(word) ? 'Nochmal üben' : word.recalled ? 'Gelernt' : word.seen ? 'Schon geübt' : 'Neu',
+        'word-state' + (isDifficult(word) ? ' difficult' : word.recalled ? ' mastered' : ''));
       const more = element('button', '', 'icon-button word-more-button');
       more.append(uiIcon('more'));
       more.type = 'button';
