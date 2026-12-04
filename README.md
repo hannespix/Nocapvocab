@@ -98,11 +98,11 @@ Lernkarten v2 stellen Erklärung, Merkhilfe, Wortart und Verbformlabels in einfa
 
 72 automatisierte Tests bestanden. Browser-QA: bleibender Erfolg, Tastaturbedienung, Fehlersprüche, vollständiger Testaustausch mit zwei fiktiven lokalen Konten, direkte Infos, englische Testkarte mit aufklappbarer deutscher Hilfe, neue Journey auf Desktop und schmalem Layout. Der vom Nutzer gezeigte echte Screenshot bestätigt inzwischen eine generierte Karte; das frühere Guthabenproblem ist historischer Prüfstand.
 
-## NoCapVocab und Android (29.11.2026)
+## Android-Unterstützung (29.11.2026)
 
-Neuer Name und Sites-Adresse: https://nocapvocab.pixer.chatgpt.site. Bestehende Site-ID, Datenbank, Cloud-Lernstände und lokale Speicherschlüssel bleiben erhalten. Browserdaten sind origin-gebunden: erneute Anmeldung an der neuen Adresse ist nötig; reine Gastdaten müssen aus einer Sicherung wiederhergestellt werden.
+Bestehende Site-ID, Datenbank, Cloud-Lernstände und lokale Speicherschlüssel bleiben erhalten. Browserdaten sind origin-gebunden: erneute Anmeldung an der neuen Adresse ist nötig; reine Gastdaten müssen aus einer Sicherung wiederhergestellt werden.
 
-Android-Projekt in `android/`, Anleitung und Release-Voraussetzungen in `android/README.md`. Export mit `python scripts/package-android.py`; Download: `/downloads/NoCapVocab-Android.zip`. Keine Signierschlüssel enthalten. Die Web-App liefert `/.well-known/assetlinks.json` (anfangs leer); `npm run android:links -- <SHA256>` erzeugt die eigene Zertifikatsverknüpfung. Vor Play-Release fehlen Signaturzertifikat, Gerätetest sowie vollständiger Datenschutz-/Kontolöschungsablauf. Android wurde inzwischen erfolgreich auf GitHub Actions kompiliert und mit Android Lint geprüft; Mindestversion Android 7.
+Android-Projekt in `android/`, Anleitung und Release-Voraussetzungen in `android/README.md`. Export mit `python scripts/package-android.py`; Download: `/downloads/Vocapybara-Android.zip`. Keine Signierschlüssel enthalten. Die Web-App liefert `/.well-known/assetlinks.json` (anfangs leer); `npm run android:links -- <SHA256>` erzeugt die eigene Zertifikatsverknüpfung. Vor Play-Release fehlen Signaturzertifikat, Gerätetest sowie vollständiger Datenschutz-/Kontolöschungsablauf. Android wurde inzwischen erfolgreich auf GitHub Actions kompiliert und mit Android Lint geprüft; Mindestversion Android 7.
 
 ## Kompakte Lernkarten – Smartphone zuerst (29.11.2026)
 
@@ -114,13 +114,9 @@ Validierung: 78 Tests bestanden; Browserprüfung mit lokalen fiktiven Karten fü
 ### Kompakte Navigation (29.11.2026)
 Die Startseite zeigt die aktuelle Lernrunde und den Startknopf. Über **☰ Menü** sind Spielen, Wörter und Reise erreichbar; Lernrunde, Wortschatz, Tests & Challenges und Lernfortschritt haben eigene Untermenüs. Unter **Einstellungen** liegen Lernsprache, Sound & Effekte, Konto und Datensicherung. Aktionen je Wort stehen hinter **⋯**; Listenfilter sind einklappbar. Das Menü verwendet native Dialoge mit Fokusführung und Escape; Datenformat und Server-APIs sind unverändert.
 
-## Umbenennung zu NoCapVocab
+## GitHub und Veröffentlichung
 
-Website, Installation, Teilen-Texte und Android verwenden NoCapVocab. Live-Adresse: https://nocapvocab.pixer.chatgpt.site. Das gemeinsame GitHub-Projekt für Web/PWA und Android liegt unter https://github.com/hannespix/Nocapvocab. Beide CI-Jobs bauen bei einem Push parallel. Der erste erfolgreiche Lauf: https://github.com/hannespix/Nocapvocab/actions/runs/46286812548. Android-Paket vor dem ersten Release: `de.pix.nocapvocab`; Signierungsvariablen beginnen mit `NCV_`. Im GitHub-Repository steht der kombinierte Workflow in `.github/workflows/release.yml`; das Android-Downloadpaket enthält eine eigenständige Android-Action. Einrichtung: `android/docs/PLAY-SETUP.md`. Der Download enthält das vollständige vorbereitete Repository.
-
-Datenbank, Site-ID und bestehende lokale Datenformate bleiben unverändert. Am neuen Origin ist eine neue Anmeldung erforderlich; reine Gastdaten können nur über einen bisherigen JSON-Export importiert werden. Alte Test- oder Challenge-Links können durch Austausch der Domain bei unverändertem Pfad und Fragment weiterverwendet werden.
-
-Der erfolgreiche GitHub-Stand ist `b6194e17e14157c63eb17fae3854a5cbe4742d27`. Web- und Android-Build bestanden; Play-Upload wartet auf Einrichtung. Der Web-Job erzeugt ein Deployment-Paket, veröffentlicht aber nicht automatisch auf Sites. Die Sites-Adresse nutzt weiterhin dieselbe Datenbank und Anmeldung.
+Das gemeinsame Repository für Web/PWA und Android liegt unter https://github.com/hannespix/Vocapybara. Der Workflow in `.github/workflows/release.yml` baut beide Projekte. Der Web-Job erzeugt ein Deployment-Paket für Sites. Die Android-Signierungsvariablen beginnen mit `NCV_`. Einrichtung und Voraussetzungen stehen in `android/docs/PLAY-SETUP.md`.
 
 ## Wechsel zu Vocapybara
 
@@ -128,4 +124,4 @@ Zieladresse der bestehenden Sites-Veröffentlichung ist `https://vocapybara.pixe
 
 Vor dem Wechsel können Gäste an der alten Adresse eine JSON-Sicherung exportieren und sie unter der neuen Adresse importieren. Angemeldete Lernende melden sich dort erneut mit demselben Konto an. Bestehende Test- und Challenge-Links lassen sich durch Austausch des Hosts bei gleichem Fragment weiterverwenden. In der Android-Lernapp können Links mit dem bisherigen Host weiterhin eingefügt werden.
 
-Zielname des GitHub-Repositorys ist `hannespix/Vocapybara`. Die Android-Paketkennungen bleiben für Updates und die vorhandene App-Verknüpfung erhalten. Der neue Android-Download heißt `/downloads/Vocapybara-Android.zip`.
+Die Android-Paketkennungen bleiben für Updates und die vorhandene App-Verknüpfung erhalten. Der neue Android-Download heißt `/downloads/Vocapybara-Android.zip`.
