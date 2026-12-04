@@ -62,7 +62,7 @@ async function handleAndroidSession(request, env, waitUntil, takeQuota) {
 }
 
 function androidConnectPage(title, content, status = 200) {
- return new Response(`<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · NoCapVocab</title><link rel="stylesheet" href="/android-connect.css"></head><body><main><h1>${title}</h1>${content}</main></body></html>`, {
+ return new Response(`<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Vocapybara</title><link rel="stylesheet" href="/android-connect.css"></head><body><main><h1>${title}</h1>${content}</main></body></html>`, {
   status, headers: {
    'Content-Type': 'text/html; charset=utf-8',
    'Cache-Control': 'no-store',
@@ -82,7 +82,7 @@ async function handleAndroidConnect(request, env, url) {
  if (!env.DB) return androidConnectPage('Anmeldung vorübergehend nicht erreichbar', '<p>Bitte versuche es später in der App erneut.</p>', 503);
  if (request.method !== 'GET' && request.method !== 'POST') return new Response(null, {status: 405});
  if (request.method === 'POST' && request.headers.get('origin') !== url.origin) {
-  return androidConnectPage('Bestätigung konnte nicht gesendet werden', '<p>Öffne die Kontoverbindung erneut aus der NoCapVocab-App.</p>', 403);
+  return androidConnectPage('Bestätigung konnte nicht gesendet werden', '<p>Öffne die Kontoverbindung erneut aus der Vocapybara-App.</p>', 403);
  }
  const id = url.searchParams.get('id');
  if (!ANDROID_KEY.test(id || '')) return androidConnectPage('Ungültiger Anmeldelink', '<p>Beginne die Anmeldung in der Android-App.</p>', 400);
@@ -93,20 +93,20 @@ async function handleAndroidConnect(request, env, url) {
  const path = ANDROID_CONNECT_PATH + '?id=' + id;
  if (!userId) {
   if (request.method === 'POST') return new Response(null, {status: 401});
-  return androidConnectPage('Android-App anmelden', `<p>Melde dich mit dem ChatGPT-Konto an, das du für NoCapVocab im Web verwendest.</p><a href="/signin-with-chatgpt?return_to=${encodeURIComponent(path)}">Mit ChatGPT anmelden</a>`);
+  return androidConnectPage('Android-App anmelden', `<p>Melde dich mit dem ChatGPT-Konto an, das du für Vocapybara im Web verwendest.</p><a href="/signin-with-chatgpt?return_to=${encodeURIComponent(path)}">Mit ChatGPT anmelden</a>`);
  }
  if (request.method === 'GET') {
   const code = id.slice(0, 6).toUpperCase();
   const email = request.headers.get('oai-authenticated-user-email');
   const account = email ? `<p>Aktives ChatGPT-Konto <strong>${androidHtmlText(email)}</strong></p>` : '';
-  return androidConnectPage('Gerät verbinden', `<p>Vergleiche diesen Code mit dem Code in deiner NoCapVocab-App. Bestätige nur, wenn beide Codes übereinstimmen und du die Anmeldung selbst gestartet hast.</p><p class="code">${code}</p>${account}<form method="post" action="${path}"><button name="kind" value="child">Kindergerät verbinden</button> <button name="kind" value="personal">Eigenes Gerät mit KI verbinden</button></form><a class="secondary" href="/signout-with-chatgpt?return_to=${encodeURIComponent(path)}">Anderes Konto verwenden</a>`);
+  return androidConnectPage('Gerät verbinden', `<p>Vergleiche diesen Code mit dem Code in deiner Vocapybara-App. Bestätige nur, wenn beide Codes übereinstimmen und du die Anmeldung selbst gestartet hast.</p><p class="code">${code}</p>${account}<form method="post" action="${path}"><button name="kind" value="child">Kindergerät verbinden</button> <button name="kind" value="personal">Eigenes Gerät mit KI verbinden</button></form><a class="secondary" href="/signout-with-chatgpt?return_to=${encodeURIComponent(path)}">Anderes Konto verwenden</a>`);
  }
  const kind = (await request.formData().catch(()=>null))?.get('kind');
  const linked = await env.DB.prepare('UPDATE android_sessions SET user_id = ?, name = ?, name_encoding = ?, email = ?, expires_at = ?, allow_ai = ? WHERE id = ? AND user_id IS NULL AND expires_at > ? RETURNING id')
   .bind(userId, request.headers.get('oai-authenticated-user-full-name') || '', request.headers.get('oai-authenticated-user-full-name-encoding') || '',
    request.headers.get('oai-authenticated-user-email') || '', now + ANDROID_SESSION_DURATION, kind === 'personal' ? 1 : 0, id, now).first();
  if (!linked) return androidConnectPage('Anmeldung abgelaufen oder bereits bestätigt', '<p>Wechsle zurück zur App.</p>', 410);
- return androidConnectPage('Gerät verbunden', '<p>Du kannst jetzt in der NoCapVocab-App weiterlernen.</p><a href="nocapvocab-lernen://account/return">Zurück zur App</a>');
+ return androidConnectPage('Gerät verbunden', '<p>Du kannst jetzt in der Vocapybara-App weiterlernen.</p><a href="nocapvocab-lernen://account/return">Zurück zur App</a>');
 }
 
 async function authorizeAndroid(request,env,url){
@@ -157,7 +157,7 @@ async function androidCodeId(code){
 
 async function handleAndroidCode(request,env,url,waitUntil,takeQuota){
  if(request.method!=='POST')return androidSessionReply({message:'Öffne dein Lernkonto.'},405);
- if(request.headers.get('origin')!==url.origin)return androidSessionReply({message:'Öffne NoCapVocab direkt.'},403);
+ if(request.headers.get('origin')!==url.origin)return androidSessionReply({message:'Öffne Vocapybara direkt.'},403);
  const owner=request.headers.get('oai-authenticated-user-id');
  if(!owner)return androidSessionReply({message:'Melde dich zuerst im Browser an.'},401);
  if(!env.DB)return androidSessionReply({message:'Die Geräteanmeldung ist gerade nicht erreichbar.'},503);

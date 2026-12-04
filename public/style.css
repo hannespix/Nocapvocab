@@ -25,7 +25,7 @@
 
 .journey-sidebar .stop-list{padding-left:0}.journey-sidebar .stop-list li{padding:14px 0 14px 40px}.journey-sidebar .stop-list li:before{top:15px}.education-help{margin:20px 0;padding:12px 16px;border:1px solid #69567b;border-radius:12px;background:#121125}.education-help summary{cursor:pointer;color:#5bf5ff;font-size:15px;font-weight:600}.education-help p{line-height:1.5;margin:12px 0}.education-note{display:block;margin-top:16px;color:var(--muted);font-size:12px}
 
-/* NoCapVocab: keep the complete name readable on small phones. */
+/* Vocapybara: keep the complete name readable on small phones. */
 .wordmark{font-size:clamp(20px,3vw,29px);white-space:nowrap;letter-spacing:-.055em}.wordmark .brand-dot{color:var(--cyan)}
 @media(max-width:520px){.app-header{height:auto;min-height:80px;padding:10px 0;flex-wrap:wrap;gap:8px}.wordmark{font-size:23px;padding:0}.wordmark img{width:30px;height:30px}.header-tools{margin-left:auto}.header-tools select{width:62px}.header-tools .account-button{padding:8px}.arcade-tag{font-size:10px;letter-spacing:.07em}}
 @media(max-width:380px){.app-header{align-items:center}.header-tools{width:100%;justify-content:flex-end}.wordmark{font-size:25px}}

@@ -1,6 +1,6 @@
-# NoCapVocab · Android
+# Vocapybara · Android
 
-Android-App zur Lernplattform https://nocapvocab.pixer.chatgpt.site.
+Android-App zur Lernplattform https://vocapybara.pixer.chatgpt.site.
 Das Projekt enthält eine Trusted Web Activity mit Googles Android Browser Helper. Neue Web-Inhalte kommen direkt von der Website; Änderungen an der Android-Hülle werden über GitHub Actions gebaut.
 
 ## Automatischer Ablauf

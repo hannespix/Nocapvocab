@@ -40,7 +40,7 @@ export function renderDeviceOptions(container,{user,refresh,beforeDisconnect,dis
  status.setAttribute('role','status');
  container.append(panel);
  if(androidApp&&!user){
-  panel.append(node('p','Erstelle an deinem Gerät im NoCapVocab-Konto unter „App verbinden“ einen Code. Gib ihn hier ein.'));
+  panel.append(node('p','Erstelle an deinem Gerät im Vocapybara-Konto unter „App verbinden“ einen Code. Gib ihn hier ein.'));
   const form=node('form','','device-form');
   const label=node('label','Gerätecode');
   const input=node('input');

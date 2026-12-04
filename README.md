@@ -1,4 +1,4 @@
-# NoCapVocab
+# Vocapybara
 
 Öffentliche PWA auf ChatGPT Sites. Gastdaten bleiben im Browser (`vocaboo-v3`). Mit ChatGPT-Anmeldung werden Wortschatz, Lernfortschritt, Einstellungen und die laufende Runde im persönlichen Konto gespeichert. Beim ersten Anmelden kann die bestehende lokale Sammlung übernommen werden. Die Kontozuordnung erfolgt ausschließlich über die von Sites bestätigte Nutzer-ID. Es werden keine eigenen Passwörter erfasst.
 
@@ -121,3 +121,11 @@ Website, Installation, Teilen-Texte und Android verwenden NoCapVocab. Live-Adres
 Datenbank, Site-ID und bestehende lokale Datenformate bleiben unverändert. Am neuen Origin ist eine neue Anmeldung erforderlich; reine Gastdaten können nur über einen bisherigen JSON-Export importiert werden. Alte Test- oder Challenge-Links können durch Austausch der Domain bei unverändertem Pfad und Fragment weiterverwendet werden.
 
 Der erfolgreiche GitHub-Stand ist `b6194e17e14157c63eb17fae3854a5cbe4742d27`. Web- und Android-Build bestanden; Play-Upload wartet auf Einrichtung. Der Web-Job erzeugt ein Deployment-Paket, veröffentlicht aber nicht automatisch auf Sites. Die Sites-Adresse nutzt weiterhin dieselbe Datenbank und Anmeldung.
+
+## Wechsel zu Vocapybara
+
+Zieladresse der bestehenden Sites-Veröffentlichung ist `https://vocapybara.pixer.chatgpt.site`. In Sites die Adresse des vorhandenen Projekts ändern und den Web-Build dort veröffentlichen. Die Projekt-ID in `.openai/hosting.json` und die D1-Bindung `DB` gelten weiter. Danach Startseite, Anmeldung und `/.well-known/assetlinks.json` auf der neuen Adresse prüfen, bevor die neuen Android-Versionen verteilt werden.
+
+Vor dem Wechsel können Gäste an der alten Adresse eine JSON-Sicherung exportieren und sie unter der neuen Adresse importieren. Angemeldete Lernende melden sich dort erneut mit demselben Konto an. Bestehende Test- und Challenge-Links lassen sich durch Austausch des Hosts bei gleichem Fragment weiterverwenden. In der Android-Lernapp können Links mit dem bisherigen Host weiterhin eingefügt werden.
+
+Zielname des GitHub-Repositorys ist `hannespix/Vocapybara`. Die Android-Paketkennungen bleiben für Updates und die vorhandene App-Verknüpfung erhalten. Der neue Android-Download heißt `/downloads/Vocapybara-Android.zip`.

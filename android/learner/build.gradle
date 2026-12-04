@@ -47,7 +47,7 @@ tasks.register('copyLearnerAssets', Sync) {
         exclude '.well-known/**', 'sw.js', 'android/**', 'downloads/**', 'android-connect.css'
         filesMatching('index.html') {
             filter { line ->
-                line.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; connect-src https://nocapvocab.pixer.chatgpt.site; img-src \'self\' blob: data:; media-src \'self\' blob:; object-src \'none\'; frame-src \'none\'; form-action \'none\'; base-uri \'none\'"><link rel="stylesheet" href="learner.css">')
+                line.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; connect-src https://vocapybara.pixer.chatgpt.site; img-src \'self\' blob: data:; media-src \'self\' blob:; object-src \'none\'; frame-src \'none\'; form-action \'none\'; base-uri \'none\'"><link rel="stylesheet" href="learner.css">')
                     .replace('<html lang="de">', '<html lang="de" class="learner">')
             }
         }

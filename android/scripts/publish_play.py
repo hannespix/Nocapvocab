@@ -17,8 +17,8 @@ def release_body(code, status):
     if status not in ('draft', 'completed'): raise PublishError('Unsupported internal release status')
     code = int(code)
     if not 1 <= code <= 2100000000: raise PublishError('Invalid version code')
-    return {'track':'internal','releases':[{'name':f'NoCapVocab {code}', 'versionCodes':[str(code)], 'status':status,
-        'releaseNotes':[{'language':'de-DE','text':'Aktuelle NoCapVocab-Version mit Vokabeltraining, Lernreise und geteilten Tests.'}]}]}
+    return {'track':'internal','releases':[{'name':f'Vocapybara {code}', 'versionCodes':[str(code)], 'status':status,
+        'releaseNotes':[{'language':'de-DE','text':'Aktuelle Vocapybara-Version mit Vokabeltraining, Lernreise und geteilten Tests.'}]}]}
 
 def ensure_newer(code, tracks):
     existing = [int(v) for t in tracks.get('tracks',[]) for r in t.get('releases',[]) for v in r.get('versionCodes',[])]

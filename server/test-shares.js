@@ -85,7 +85,7 @@ export async function handleTestShares(request,env){
  if(!env.DB)return tsReply({message:'Teilen ist gerade nicht verfügbar.'},503);
  const url=new URL(request.url),parts=url.pathname.split('/').slice(3),[id,action,suggestionId]=parts,owner=request.headers.get('oai-authenticated-user-id');
  if(!['GET','POST'].includes(request.method))return tsReply({message:'Nicht unterstützt.'},405);
- if(request.method==='POST'&&request.headers.get('origin')!==url.origin)return tsReply({message:'Bitte direkt in NoCapVocab öffnen.'},403);
+ if(request.method==='POST'&&request.headers.get('origin')!==url.origin)return tsReply({message:'Bitte direkt in Vocapybara öffnen.'},403);
  if((!id||action||request.method==='POST')&&!owner)return tsReply({message:'Zum Teilen und Antworten bitte anmelden.'},401);
  if(id&&!tsLinkId(id))return tsReply({message:'Link nicht gefunden.'},404);
  try{

@@ -55,7 +55,7 @@ import java.util.Set;
 public final class LearnActivity extends Activity {
     private static final String ASSET_HOST = "appassets.androidplatform.net";
     private static final String HOME = "https://" + ASSET_HOST + "/index.html";
-    private static final String SITE_HOST = "nocapvocab.pixer.chatgpt.site";
+    private static final String SITE_HOST = "vocapybara.pixer.chatgpt.site";
     private static final String SITE = "https://" + SITE_HOST;
     private static final int PICK_FILE = 41;
     private static final int SAVE_DOCUMENT = 42;
@@ -418,7 +418,7 @@ public final class LearnActivity extends Activity {
             if (text == null || text.length() > 4000) return;
             runOnUiThread(() -> {
                 ClipboardManager clipboard = getSystemService(ClipboardManager.class);
-                if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("NoCapVocab", text));
+                if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Vocapybara", text));
             });
         }
 
@@ -457,7 +457,7 @@ public final class LearnActivity extends Activity {
 
         @JavascriptInterface
         public void saveBackup(String filename, String contents) {
-            if (filename == null || !filename.matches("nocapvocab-[0-9-]+\\.json")
+            if (filename == null || !filename.matches("vocapybara-(?:abgleich-(?:geraet|konto)-)?[0-9-]+\\.json")
                     || contents == null || contents.length() > 2_000_000) {
                 notifyUser(R.string.learner_backup_failed);
                 return;
@@ -469,7 +469,7 @@ public final class LearnActivity extends Activity {
 
         @JavascriptInterface
         public void saveVocabularyPdf(String filename, String encoded) {
-            if (filename == null || !filename.matches("nocapvocab-[a-z0-9-]{1,80}\\.pdf")
+            if (filename == null || !filename.matches("vocapybara-[a-z0-9-]{1,80}\\.pdf")
                     || encoded == null || encoded.length() > 18_000_000 || !encoded.startsWith("JVBERi0")) {
                 notifyUser(R.string.learner_pdf_failed);
                 return;

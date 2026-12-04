@@ -1,6 +1,6 @@
 # Store-Eintrag – Entwurf
 
-**App-Name:** NoCapVocab
+**App-Name:** Vocapybara
 
 **Kurzbeschreibung:** Englisch & Französisch lernen – mit eigenen Vokabeln, Quiz und Lernreise.
 
@@ -8,7 +8,7 @@
 
 Deine Wörter. Dein Tempo. Dein nächster Checkpoint.
 
-NoCapVocab macht aus deinem Wortschatz eine persönliche Lernreise. Gib Wörter ein oder fotografiere deine Vokabelseite. Prüfe die erkannten Vorschläge und lerne genau die Wörter, die du brauchst.
+Vocapybara macht aus deinem Wortschatz eine persönliche Lernreise. Gib Wörter ein oder fotografiere deine Vokabelseite. Prüfe die erkannten Vorschläge und lerne genau die Wörter, die du brauchst.
 
 - Englisch und Französisch lernen
 - Eigene Vokabeltests zusammenstellen und mit Freunden teilen

@@ -1,5 +1,5 @@
 export const androidApp = globalThis.NoCapVocabAndroid;
-export const publicOrigin = androidApp ? 'https://nocapvocab.pixer.chatgpt.site' : globalThis.location?.origin;
+export const publicOrigin = androidApp ? 'https://vocapybara.pixer.chatgpt.site' : globalThis.location?.origin;
 const sessionPath = '/api/android/session';
 
 export function rewardHaptic(milestone) {

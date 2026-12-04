@@ -1,7 +1,7 @@
-# NoCapVocab für Android
+# Vocapybara für Android
 
 Android-Studio-Projekt für eine installierbare Trusted Web Activity (TWA).
-Die Lernoberfläche läuft unter https://nocapvocab.pixer.chatgpt.site und wird über den kompatiblen Android-Browser angezeigt. Es ist ein Android-Paket für den Play Store, keine vollständig in Kotlin neu geschriebene Offline-App.
+Die Lernoberfläche läuft unter https://vocapybara.pixer.chatgpt.site und wird über den kompatiblen Android-Browser angezeigt. Es ist ein Android-Paket für den Play Store, keine vollständig in Kotlin neu geschriebene Offline-App.
 
 - Paketkennung: `de.pix.nocapvocab` (vor dem ersten Play-Upload endgültig festlegen)
 - Version: 1.0.0 / VersionCode 1
@@ -35,7 +35,7 @@ Die Website liefert bereits `/.well-known/assetlinks.json`. Solange dein Zertifi
    ```
 
    Alternativ das beiliegende [web-integration/android-assetlinks.mjs](../web-integration/android-assetlinks.mjs) im Website-Repository ausführen. Der Platzhalter oben ist kein gültiger Fingerabdruck. Das Skript weist ungültige Werte zurück.
-4. Website neu bauen und veröffentlichen. Die JSON-Datei muss öffentlich unter `https://nocapvocab.pixer.chatgpt.site/.well-known/assetlinks.json` mit Status 200 erreichbar sein.
+4. Website neu bauen und veröffentlichen. Die JSON-Datei muss öffentlich unter `https://vocapybara.pixer.chatgpt.site/.well-known/assetlinks.json` mit Status 200 erreichbar sein.
 5. Die **über Google Play installierte Testversion** prüfen. Für lokal signierte Testversionen kann ein weiterer eigener SHA-256-Fingerabdruck ergänzt werden. Keine fremden Zertifikate aufnehmen.
 
 ## Funktion auf einem echten Gerät prüfen

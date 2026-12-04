@@ -51,7 +51,7 @@ export async function handleAccount(request,env,allowAI=true){
  try{
   if(request.method==='GET'){const row=await env.DB.prepare('SELECT state,revision,updated_at FROM user_progress WHERE user_id=?').bind(id).first();return reply({authenticated:true,user,state:row?JSON.parse(row.state):null,revision:row?.revision||0,updatedAt:row?.updated_at||null});}
   if(request.method!=='PUT')return reply({message:'Nicht unterstützte Anfrage.'},405);
-  if(request.headers.get('origin')!==new URL(request.url).origin)return reply({message:'Bitte dein Konto direkt in NoCapVocab öffnen.'},403);
+  if(request.headers.get('origin')!==new URL(request.url).origin)return reply({message:'Bitte dein Konto direkt in Vocapybara öffnen.'},403);
   if(!request.headers.get('content-type')?.startsWith('application/json'))return reply({message:'Ungültiges Format.'},415);
   let body,state;try{body=await accountBody(request);if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<0)throw Error('revision');state=migrateDatabase(body.state);}catch{return reply({message:'Der Lernstand konnte nicht gespeichert werden. Bitte prüfe die importierte Sicherung oder verkleinere sie.'},400);}
   const missingDisplayPreferences=['explanations','sayings','rewardSayings'].filter(key=>

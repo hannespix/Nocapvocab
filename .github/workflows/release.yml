@@ -47,7 +47,7 @@ jobs:
       - name: Save installable test APK
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: NoCapVocab-test-apk-${{ github.run_number }}-${{ github.run_attempt }}
+          name: Vocapybara-test-apk-${{ github.run_number }}-${{ github.run_attempt }}
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -82,7 +82,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.signing.outputs.ready == 'false'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: NoCapVocab-unsigned-bundle-${{ github.run_number }}-${{ github.run_attempt }}
+          name: Vocapybara-unsigned-bundle-${{ github.run_number }}-${{ github.run_attempt }}
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 7
@@ -100,7 +100,7 @@ jobs:
         if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: NoCapVocab-release-${{ github.run_number }}-${{ github.run_attempt }}
+          name: Vocapybara-release-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/bundle/release/app-release.aab
@@ -153,18 +153,18 @@ jobs:
           python3 scripts/package-android.py
           npm run build
           node scripts/release-provenance.mjs
-          tar -czf nocapvocab-web.tar.gz .openai/hosting.json dist/server/index.js release-provenance.json
+          tar -czf vocapybara-web.tar.gz .openai/hosting.json dist/server/index.js release-provenance.json
       - name: Save Sites deployment package
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: NoCapVocab-web-${{ github.run_number }}-${{ github.run_attempt }}
+          name: Vocapybara-web-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
-            nocapvocab-web.tar.gz
+            vocapybara-web.tar.gz
             release-provenance.json
           if-no-files-found: error
           retention-days: 30
       - name: Report web publication status
         run: |
           echo '### Website/PWA build ready' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Live: https://nocapvocab.pixer.chatgpt.site' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Zieladresse: https://vocapybara.pixer.chatgpt.site' >> "$GITHUB_STEP_SUMMARY"
           echo 'This run builds and tests the web package. It does not deploy to ChatGPT Sites: no supported external deployment credential is configured. Publish this exact commit through Sites.' >> "$GITHUB_STEP_SUMMARY"

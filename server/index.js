@@ -84,7 +84,7 @@ async function takeQuota(db,bucket,limit,expires){
 }
 export async function scan(request,env,ctx){
  if(request.method!=='POST')return fail('method','Bitte den Import über die App starten.',405);
- const url=new URL(request.url);if(request.headers.get('origin')!==url.origin)return fail('origin','Bitte den Import direkt in NoCapVocab öffnen.',403);
+ const url=new URL(request.url);if(request.headers.get('origin')!==url.origin)return fail('origin','Bitte den Import direkt in Vocapybara öffnen.',403);
  const uid=request.headers.get('oai-authenticated-user-id');if(!uid)return fail('signin','Für die KI-Erkennung bitte mit ChatGPT anmelden.',401);
  if(!env.OPENAI_API_KEY||!env.DB)return fail('not_ready','Die KI-Erkennung wird noch eingerichtet.',503);
  if(!request.headers.get('content-type')?.startsWith('application/json'))return fail('format','Bitte eine Datei auswählen, ein Foto machen oder Text einfügen.',415);
