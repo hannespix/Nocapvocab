@@ -22,9 +22,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends Activity {
-    private static final Uri HOME = Uri.parse("https://nocapvocab.pixer.chatgpt.site/");
+    private static final Uri HOME = Uri.parse("https://vocapybara.pixer.chatgpt.site/");
     private static final Uri BROWSER_LOOKUP = Uri.parse("https://example.org/");
-    private static final String TAG = "NoCapVocabLauncher";
+    private static final String TAG = "VocapybaraLauncher";
     private static final long HANDOFF_TIMEOUT_MS = 3500;
 
     private View openInBrowserButton;

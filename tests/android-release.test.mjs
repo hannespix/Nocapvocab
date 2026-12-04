@@ -27,5 +27,5 @@ test('install manifest icon dimensions agree with the actual PNG',async()=>{
   const png=await readFile('public'+path);
   assert.equal(icon.sizes,`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`);
  }
- assert.equal(manifest.name,'NoCapVocab');
+ assert.equal(manifest.name,'Vocapybara');
 });

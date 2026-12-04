@@ -177,7 +177,7 @@ export async function buildVocabularyPdf({title,language,words,format,front,deta
  if(!words.length)throw Error('Wähle mindestens ein Wort aus.');
  const doc=await PDFDocument.create();
  doc.setTitle(title);
- doc.setCreator('NoCapVocab');
+ doc.setCreator('Vocapybara');
  const [regular,bold]=await Promise.all([doc.embedFont(StandardFonts.Helvetica),doc.embedFont(StandardFonts.HelveticaBold)]);
  const fonts={regular,bold};
  const palette={accent:rgb(.03,.37,.38),ink:rgb(.09,.12,.17),muted:rgb(.33,.37,.41),
@@ -189,7 +189,7 @@ export async function buildVocabularyPdf({title,language,words,format,front,deta
  const pages=doc.getPages();
  pages.forEach((page,i)=>{
   page.drawLine({start:{x:MARGIN,y:32},end:{x:WIDTH-MARGIN,y:32},thickness:.5,color:palette.rule});
-  drawLines(page,[`NoCapVocab · ${i+1} / ${pages.length}`],{x:MARGIN,y:27,font:regular,size:8,color:palette.muted});
+  drawLines(page,[`Vocapybara · ${i+1} / ${pages.length}`],{x:MARGIN,y:27,font:regular,size:8,color:palette.muted});
  });
  return doc.save();
 }

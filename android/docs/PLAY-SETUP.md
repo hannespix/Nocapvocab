@@ -4,7 +4,7 @@ Ziel: Push auf `main` → signierter Build → automatisches Update des internen
 
 ## 1. Play-App und Upload-Schlüssel
 
-- In der eigenen Play Console NoCapVocab anlegen. Die Paketkennung des AAB ist `de.pix.nocapvocab`.
+- In der eigenen Play Console Vocapybara anlegen. Die Paketkennung des AAB ist `de.pix.nocapvocab`.
 - Play App Signing einrichten. Eigenen Upload-Schlüssel sicher aufbewahren; wenn schon ein passender Schlüssel existiert, diesen weiterverwenden.
 - In GitHub → Repository → Settings → Secrets and variables → Actions folgende **Repository secrets** eintragen:
 
@@ -22,8 +22,8 @@ Action zunächst mit **Build only** ausführen. Das Release-Artefakt enthält di
 ## 2. Google-API-Zugang
 
 1. Eigenes Google-Cloud-Projekt wählen/anlegen und **Google Play Android Developer API** aktivieren.
-2. Einen dedizierten Service Account für NoCapVocab verwenden/anlegen.
-3. Dessen E-Mail in Play Console → Nutzer und Berechtigungen aufnehmen. Nur Zugriff auf NoCapVocab sowie die für interne Test-Releases nötigen App-/Testveröffentlichungsrechte geben; keine Finanz- oder Produktionsrechte nötig.
+2. Einen dedizierten Service Account für Vocapybara verwenden/anlegen.
+3. Dessen E-Mail in Play Console → Nutzer und Berechtigungen aufnehmen. Nur Zugriff auf Vocapybara sowie die für interne Test-Releases nötigen App-/Testveröffentlichungsrechte geben; keine Finanz- oder Produktionsrechte nötig.
 4. Einen Service-Account-JSON-Schlüssel sicher als GitHub-Secret `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` hinterlegen. Nicht in Git, Downloads oder Chat ablegen. Alternativ kann später Workload Identity Federation eingerichtet werden, um einen langlebigen JSON-Schlüssel zu vermeiden.
 
 ## 3. Website mit Android verknüpfen

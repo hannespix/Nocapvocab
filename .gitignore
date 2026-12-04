@@ -12,5 +12,5 @@ dist/
 *service-account*.json
 **/local.properties
 public/downloads/
-nocapvocab-web.tar.gz
+vocapybara-web.tar.gz
 release-provenance.json

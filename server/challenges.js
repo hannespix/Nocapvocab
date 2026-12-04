@@ -16,7 +16,7 @@ export async function handleChallenge(request,env,ctx){
  try{
   if(request.method==='GET'&&id&&/^[a-f0-9]{32}$/.test(id)){const row=await env.DB.prepare('SELECT payload,expires_at FROM challenges WHERE id=?').bind(id).first();if(!row||row.expires_at<Date.now())return challengeReply({message:'Diese Challenge ist abgelaufen oder nicht vorhanden.'},404);return challengeReply({challenge:JSON.parse(row.payload),expiresAt:row.expires_at});}
   if(request.method!=='POST'||id)return challengeReply({message:'Nicht unterstützte Anfrage.'},405);
-  if(request.headers.get('origin')!==url.origin)return challengeReply({message:'Bitte die Challenge direkt in NoCapVocab teilen.'},403);
+  if(request.headers.get('origin')!==url.origin)return challengeReply({message:'Bitte die Challenge direkt in Vocapybara teilen.'},403);
   const owner=request.headers.get('oai-authenticated-user-id');if(!owner)return challengeReply({message:'Zum Teilen bitte mit ChatGPT anmelden. Deine Runde bleibt hier erhalten.'},401);
   if(!request.headers.get('content-type')?.startsWith('application/json'))return challengeReply({message:'Ungültiges Format.'},415);
   let payload;try{if(Number(request.headers.get('content-length'))>25000)throw Error();const reader=request.body?.getReader();if(!reader)throw Error();let bytes=0,text='';const decoder=new TextDecoder();while(true){const part=await reader.read();if(part.done)break;bytes+=part.value.length;if(bytes>25000){await reader.cancel();throw Error();}text+=decoder.decode(part.value,{stream:true});}text+=decoder.decode();payload=cleanChallenge(JSON.parse(text));}catch{return challengeReply({message:'Diese Runde konnte nicht geteilt werden. Maximal 20 Wörter pro Challenge.'},400);}

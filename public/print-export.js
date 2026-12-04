@@ -55,7 +55,7 @@ export function initPrintExport(){
   const request=++generation;
   const input={...source,format:format.value,front:front.value,details:{...preferences[format.value]}};
   const slug=input.title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,64)||'woerter';
-  const filename='nocapvocab-'+slug+(input.format==='cards'?'-karteikarten':'-wortliste')+'.pdf';
+  const filename='vocapybara-'+slug+(input.format==='cards'?'-karteikarten':'-wortliste')+'.pdf';
   submit.disabled=true;
   status.textContent='PDF wird erstellt …';
   releaseDownload();

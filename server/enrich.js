@@ -70,7 +70,7 @@ async function readEducationInput(request){
 
 export async function handleEducation(request,env,ctx){
  if(request.method!=='POST')return eduReply({message:'Bitte ein Wort in der App eingeben.'},405);
- if(request.headers.get('origin')!==new URL(request.url).origin)return eduReply({message:'Bitte die Lernkarte direkt in NoCapVocab öffnen.'},403);
+ if(request.headers.get('origin')!==new URL(request.url).origin)return eduReply({message:'Bitte die Lernkarte direkt in Vocapybara öffnen.'},403);
  const uid=request.headers.get('oai-authenticated-user-id');if(!uid)return eduReply({code:'signin',message:'Für automatische Lernkarten bitte anmelden. Manuelle Wörter funktionieren weiterhin.'},401);
  if(!env.OPENAI_API_KEY||!env.DB)return eduReply({code:'configuration',message:'Die KI-Verbindung ist noch nicht eingerichtet. Du kannst die Übersetzung selbst ergänzen.'},503);
  if(!request.headers.get('content-type')?.startsWith('application/json'))return eduReply({message:'Ungültiges Format.'},415);

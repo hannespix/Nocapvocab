@@ -972,7 +972,7 @@ $('learnimported').onclick=()=>{
   startRound(words.map(word=>word.id));
  }
 };
-function downloadBackup(state,filename){const content=JSON.stringify(state);if(androidApp){androidApp.saveBackup(filename,content);return;}const blob=new Blob([content],{type:'application/json'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}$('export').onclick=()=>downloadBackup(db,'nocapvocab-'+localDay()+'.json');
+function downloadBackup(state,filename){const content=JSON.stringify(state);if(androidApp){androidApp.saveBackup(filename,content);return;}const blob=new Blob([content],{type:'application/json'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}$('export').onclick=()=>downloadBackup(db,'vocapybara-'+localDay()+'.json');
 $('restore').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;menu.close();try{if(f.size>1250000)throw Error('Bitte eine Sicherung unter 1,25 MB wählen.');const next=migrateDatabase(JSON.parse(await f.text()));if(await decision('Sicherung laden?',`Die Sicherung enthält ${next.words.length} Wörter. Sie ersetzt deinen aktuellen Lernstand${store.user?' auch im Konto':''}. Lade bei Bedarf vorher eine Sicherung herunter.`,'Sicherung übernehmen','Abbrechen')){db=next;persist();setScreen('home');render();toast('Deine Sicherung wurde geladen.');}}catch(err){toast(err.message||'Die Sicherung konnte nicht gelesen werden.');}};
 const displayPreferences=[['prefexplanations','explanations'],['prefsayings','sayings'],['prefrewardsayings','rewardSayings']];
 function renderDisplayPreferences(){
@@ -981,7 +981,7 @@ function renderDisplayPreferences(){
  const title=$('learn-title');
  if(sayings&&!title.firstElementChild)title.replaceChildren('LEVEL',el('span','UP!'));
  if(!sayings&&title.firstElementChild)title.textContent='Lernen';
- document.title=sayings?'NoCapVocab — Deine Wörter. Dein Tempo.':'NoCapVocab';
+ document.title=sayings?'Vocapybara — Deine Wörter. Dein Tempo.':'Vocapybara';
  show('learn-tagline',sayings);
  $('enrichword').textContent=db.preferences.explanations?'Lernkarte automatisch ergänzen':'Übersetzung und Thema ergänzen';
  if(screen==='summary'&&summaryRound)renderSummaryFeedback(summaryRound);
@@ -1019,7 +1019,7 @@ function renderAccount(){
   const details=el('details');details.append(el('summary','Sicherung des letzten Abgleichs'));
   const save=(label,state,kind)=>{
    const button=el('button',label,'text-button');button.type='button';
-   button.onclick=()=>downloadBackup(state,'nocapvocab-abgleich-'+kind+'-'+localDay()+'.json');
+   button.onclick=()=>downloadBackup(state,'vocapybara-abgleich-'+kind+'-'+localDay()+'.json');
    details.append(button);
   };
   save('Gerätestand sichern',recovery.state,'geraet');
@@ -1055,7 +1055,7 @@ $('sharelast').onclick=()=>$('sharechallenge').click();
 $('sharechallenge').onclick=()=>{if(!canShareRound(lastRound))return;show('sharesignin',!store.user);show('createchallenge',!!store.user);show('sharelinkbox',false);$('sharestatus').textContent='';$('createchallenge').disabled=false;const correct=lastRound.results.filter(r=>r.correct).length;$('sharesummary').textContent=`${correct} von ${lastRound.items.length} richtig · ${modes[lastRound.mode]}. Fordere jemanden mit genau dieser Runde heraus.`;$('sharedialog').showModal();};
 $('createchallenge').onclick=async()=>{if(!canShareRound(lastRound))return;const round=structuredClone(lastRound),nickname=$('sharenickname').value.trim()||'Lernbuddy';const items=round.items.map(item=>{const w=db.words.find(w=>w.id===item.id);const en=w&&round.assessment?.activity==='forms'&&round.mode!=='choice'?verbForms(w).join(' – '):w?.en;return w?{language:w.language||'en',en,de:w.de,aliases:w.aliases,from:item.from,choices:item.choices||[]}:null;});if(items.some(w=>!w)){$('sharestatus').textContent='Ein Wort dieser Runde wurde inzwischen entfernt. Bitte eine neue Runde abschließen.';return;}$('createchallenge').disabled=true;$('sharestatus').textContent='Deine Challenge wird vorbereitet …';try{const response=await apiFetch('/api/challenges',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:round.testName||round.lesson||'Meine Vokabel-Challenge',nickname,items,mode:round.mode,assessment:round.assessment,correct:round.results.filter(r=>r.correct).length}),signal:AbortSignal.timeout(15000)});const data=await response.json();if(!response.ok)throw Error(data.message||'Die Challenge konnte nicht gespeichert werden.');if(!/^[a-f0-9]{32}$/.test(data.id))throw Error('Ungültiger Challenge-Link.');$('shareurl').value=publicOrigin+'/#challenge='+data.id;show('sharelinkbox');$('sharestatus').textContent='Bereit zum Teilen. Der Link ist 30 Tage gültig.';}catch(error){$('sharestatus').textContent=error.message||'Bitte später erneut versuchen.';$('createchallenge').disabled=false;}};
 $('copychallenge').onclick=async()=>{try{await copyText($('shareurl').value);$('sharestatus').textContent='Link kopiert.';}catch{$('shareurl').focus();$('shareurl').select();$('sharestatus').textContent='Bitte den markierten Link kopieren.';}};
-$('sendchallenge').onclick=async()=>{if(shareAvailable()){try{await shareLink({title:'NoCapVocab Challenge',text:'Schaffst du meine Vokabelrunde?',url:$('shareurl').value});}catch(error){if(error.name!=='AbortError')$('sharestatus').textContent='Bitte den Link über „Link kopieren“ teilen.';}}else $('copychallenge').click();};
+$('sendchallenge').onclick=async()=>{if(shareAvailable()){try{await shareLink({title:'Vocapybara Challenge',text:'Schaffst du meine Vokabelrunde?',url:$('shareurl').value});}catch(error){if(error.name!=='AbortError')$('sharestatus').textContent='Bitte den Link über „Link kopieren“ teilen.';}}else $('copychallenge').click();};
 async function loadChallenge(id){show('challengebanner');$('challengebannertext').textContent='Challenge wird geladen …';$('openchallenge').disabled=true;try{const response=await apiFetch('/api/challenges/'+id,{cache:'no-store',signal:AbortSignal.timeout(10000)});const data=await response.json();if(!response.ok)throw Error(data.message||'Challenge nicht verfügbar.');incomingChallenge={id,...data.challenge};$('challengetitle').textContent=incomingChallenge.title;$('challengedescription').textContent=`${incomingChallenge.nickname} hat ${incomingChallenge.correct} von ${incomingChallenge.total} Wörtern geschafft. Deine Lernart: ${modes[incomingChallenge.mode]}.`;$('challengebannertext').textContent='Challenge von '+incomingChallenge.nickname;$('openchallenge').disabled=false;const link=androidOpenLink('challenge',id);if(link) $('openchallengeapp').href=link;show('openchallengeapp',!!link);if(!$('challengedialog').open)$('challengedialog').showModal();}catch(error){$('challengebannertext').textContent=error.message||'Challenge konnte nicht geladen werden.';}}
 $('openchallenge').onclick=()=>{if(incomingChallenge)$('challengedialog').showModal();};
 $('startchallenge').onclick=async()=>{if(!incomingChallenge)return;const incoming=incomingChallenge;if(db.session||sessionForLanguage(db,incoming.language||'en')){$('challengeerror').textContent='Du hast eine offene Runde. Beende sie oder wähle dort „Andere Runde vorbereiten“. Die Challenge bleibt hier für dich bereit.';return;}switchLearningLanguage(db,incoming.language||'en');renderLanguage();const items=incoming.items.map(item=>{let w=db.words.find(w=>(w.language||'en')===(item.language||'en')&&normalize(w.en)===normalize(item.en)&&normalize(w.de)===normalize(item.de));if(!w){w=newWord(item.en,item.de,'Challenge: '+incoming.title,item.language||'en');w.aliases=item.aliases;db.words.push(w);}return {id:w.id,from:item.from,choices:item.choices?.length?item.choices:undefined,challengeWord:{language:item.language||'en',en:item.en,de:item.de,aliases:item.aliases}};});db.settings.mode=incoming.mode;db.settings.target='everyday';db.settings.lesson='';db.settings.direction=incoming.items.every(item=>item.from===incoming.items[0].from)?incoming.items[0].from:'random';db.session={language:db.settings.language,journeyStart:journeyStatus(db).distance,items,results:[],index:0,mode:incoming.mode,assessment:incoming.assessment,lesson:'Challenge: '+incoming.title,testId:'',testName:incoming.title,stars:0,challenge:{id:incoming.id,nickname:incoming.nickname,correct:incoming.correct,title:incoming.title}};persist();$('challengedialog').close();show('challengebanner',false);setScreen('session');navigate('learn');renderQuestion();};
@@ -1075,11 +1075,11 @@ if(androidApp){
   try{
    const url=new URL($('appinviteurl').value);
    const invite=/^#(test|challenge)=([a-f0-9]{32})$/.exec(url.hash);
-   if(url.origin!==publicOrigin||!invite)throw Error();
+   if(!invite||![publicOrigin,'https://nocapvocab.pixer.chatgpt.site'].includes(url.origin))throw Error();
    $('appinvitedialog').close();
    if(invite[1]==='test')testSharing.openShared(invite[2]);
    else loadChallenge(invite[2]);
-  }catch{$('appinviteerror').textContent='Bitte einen gültigen NoCapVocab-Link einfügen.';}
+  }catch{$('appinviteerror').textContent='Bitte einen gültigen Vocapybara-Link einfügen.';}
  };
 }
 if(androidApp){

@@ -1,4 +1,4 @@
-name: NoCapVocab Lernen APK
+name: Vocapybara Lernen APK
 on:
   push:
     branches: [main]
@@ -71,13 +71,13 @@ jobs:
           ./gradlew --no-daemon --console=plain :learner:assembleRelease
           apk=learner/build/outputs/apk/release/learner-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
-          cp "$apk" NoCapVocab-Lernen.apk
+          cp "$apk" Vocapybara-Lernen.apk
       - name: Save signed APK
         if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: NoCapVocab-Lernen
-          path: android/NoCapVocab-Lernen.apk
+          name: Vocapybara-Lernen
+          path: android/Vocapybara-Lernen.apk
           if-no-files-found: error
           retention-days: 90
       - name: Remove temporary signing material

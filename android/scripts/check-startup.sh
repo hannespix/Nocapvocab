@@ -9,7 +9,7 @@ show_diagnostics() {
     adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
     adb shell dumpsys activity activities | grep -Ei 'resumed|visibleRequested' | tail -40 || true
     adb logcat -b crash -d -t 100 || true
-    adb logcat -d -s 'ActivityTaskManager:I' 'TwaLauncher:D' 'NoCapVocabLauncher:D' | tail -65 || true
+    adb logcat -d -s 'ActivityTaskManager:I' 'TwaLauncher:D' 'VocapybaraLauncher:D' | tail -65 || true
 }
 
 browser_in_foreground() {

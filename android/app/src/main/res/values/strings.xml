@@ -1,9 +1,9 @@
 <resources>
-    <string name="app_name">NoCapVocab</string>
-    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://nocapvocab.pixer.chatgpt.site\"}}]</string>
-    <string name="launch_loading">NoCapVocab wird geöffnet …</string>
+    <string name="app_name">Vocapybara</string>
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://vocapybara.pixer.chatgpt.site\"}}]</string>
+    <string name="launch_loading">Vocapybara wird geöffnet …</string>
     <string name="launch_browser_option">Du kannst deine Lern-App im Browser öffnen.</string>
     <string name="launch_open_browser">Im Browser öffnen</string>
-    <string name="launch_unavailable_message">Aktiviere oder aktualisiere deinen Browser und öffne NoCapVocab erneut.</string>
+    <string name="launch_unavailable_message">Aktiviere oder aktualisiere deinen Browser und öffne Vocapybara erneut.</string>
     <color name="background">#101022</color>
 </resources>

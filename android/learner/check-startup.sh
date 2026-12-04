@@ -51,7 +51,7 @@ wait_for_android_action() {
     for attempt in {1..8}; do
         activity_list=$(adb shell dumpsys activity activities)
         if grep -Fq "act=$action " <<< "$activity_list"; then
-            echo "NoCapVocab opened $action."
+            echo "Vocapybara opened $action."
             return
         fi
         sleep 1
@@ -62,7 +62,7 @@ wait_for_android_action() {
 }
 
 tap_control 'Los geht’s'
-echo 'NoCapVocab displayed and dismissed the first-run learning guide.'
+echo 'Vocapybara displayed and dismissed the first-run learning guide.'
 
 for attempt in {1..8}; do
     ui=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null || true)
@@ -72,7 +72,7 @@ for attempt in {1..8}; do
             adb logcat -b crash -d -t 100
             exit 1
         fi
-        echo 'NoCapVocab rendered the learning screen with Chrome and networking disabled.'
+        echo 'Vocapybara rendered the learning screen with Chrome and networking disabled.'
         tap_control 'Menü'
         tap_control 'Einstellungen'
         tap_control 'Sound &amp; Effekte'
@@ -97,7 +97,7 @@ for attempt in {1..8}; do
             account_ui=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null || true)
             if grep -Fq 'Gerätecode' <<< "$account_ui"; then
                 adb shell pm list packages -d | grep -Fx 'package:com.android.chrome'
-                echo 'NoCapVocab opened the device-code account form with Chrome disabled.'
+                echo 'Vocapybara opened the device-code account form with Chrome disabled.'
                 tap_control 'Schließen'
                 tap_control 'Menü'
                 tap_control 'Importieren'
